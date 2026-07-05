@@ -270,14 +270,15 @@ function ncRankName(rating: number): string {
  * 获取牛客用户提交记录
  * 通过牛客个人主页 AC 记录 API 获取
  */
-// 预抓取数据文件归属的 uid。未匹配的 uid 一律返回空，避免错误地复用他人提交记录。
-const NC_PREFETCH_OWNER_UID = process.env.NC_PREFETCH_UID || "597018199";
+// 预抓取数据文件归属的 uid,由环境变量 NC_PREFETCH_UID 指定。
+// 未匹配的 uid 一律返回空，避免错误地复用他人提交记录。
+const NC_PREFETCH_OWNER_UID = process.env.NC_PREFETCH_UID || "";
 
 export async function fetchNCSubmissions(
   uid: string
 ): Promise<NCSubmissionRaw[]> {
   if (!uid) return [];
-  if (uid !== NC_PREFETCH_OWNER_UID) {
+  if (!NC_PREFETCH_OWNER_UID || uid !== NC_PREFETCH_OWNER_UID) {
     // 牛客没有公开 API，仅默认账号有本地预抓取数据可用
     return [];
   }
