@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
 import ContestCalendar from "@/components/ContestCalendar";
 import SubmissionLog from "@/components/SubmissionLog";
 import SettingsModal from "@/components/SettingsModal";
@@ -16,9 +15,6 @@ import type { NCContestHistoryEntry } from "@/lib/nc-api";
 import type { UserProfile } from "@/lib/profile";
 
 export type { RatingData, ProblemEntry, SubmissionDay } from "@/lib/types";
-
-// Live2D 桌宠:依赖 window/WebGL,仅客户端
-const DesktopPet = dynamic(() => import("@/live2d/DesktopPet"), { ssr: false });
 
 // recharts 体积较大 + 依赖 ResizeObserver,延迟到客户端
 const RatingCard = dynamic(() => import("@/components/RatingCard"), {
@@ -51,7 +47,7 @@ interface Props {
 /* ========== localStorage 持久化(按 slug 分键,多用户互不污染) ========== */
 
 const STORAGE_VERSION_KEY = "cp-blog-cache-version";
-const CACHE_VERSION = "v5"; // v5:加入多用户隔离
+const CACHE_VERSION = "v7"; // v7:提交缓存绑定平台账号,服务端资料为权威源
 
 const k = (slug: string, suffix: string) => `cp-blog:${slug}:${suffix}`;
 
@@ -108,19 +104,37 @@ function emptyBuckets(): PlatformBuckets<SubmissionDay[]> {
   return { cf: [], atc: [], nc: [] };
 }
 
-/** 今日 AC 题数(按题去重,跨平台合计),喂给桌宠说话用 */
-function countTodaySolved(buckets: PlatformBuckets<SubmissionDay[]>): number {
-  const today = new Date().toISOString().slice(0, 10); // 与提交数据同为 UTC 日期口径
-  const seen = new Set<string>();
-  (["cf", "atc", "nc"] as const).forEach((p) => {
-    for (const day of buckets[p] || []) {
-      if (day.date !== today) continue;
-      for (const prob of day.problems) {
-        if (prob.verdict === "AC" || prob.verdict === "OK") seen.add(`${p}#${prob.id}`);
-      }
-    }
-  });
-  return seen.size;
+function ratingCacheMatchesProfile(
+  cached: { cf?: RatingData; atc?: RatingData; nc?: RatingData },
+  profile: UserProfile,
+): boolean {
+  return (cached.cf?.handle ?? "") === profile.cfHandle
+    && (cached.atc?.handle ?? "") === profile.atcHandle
+    && (cached.nc?.handle ?? "") === profile.ncHandle;
+}
+
+interface SubmissionCache {
+  handles: { cf: string; atc: string; nc: string };
+  buckets: PlatformBuckets<SubmissionDay[]>;
+}
+
+function submissionCacheMatchesProfile(cached: SubmissionCache, profile: UserProfile): boolean {
+  return cached.handles.cf === profile.cfHandle
+    && cached.handles.atc === profile.atcHandle
+    && cached.handles.nc === profile.ncHandle;
+}
+
+interface ContestHistoryCache {
+  handles: { cf: string; atc: string; nc: string };
+  cfContestHistory: CFContestHistoryEntry[];
+  atcContestHistory: AtCContestHistoryEntry[];
+  ncContestHistory: NCContestHistoryEntry[];
+}
+
+function contestHistoryCacheMatchesProfile(cached: ContestHistoryCache, profile: UserProfile): boolean {
+  return cached.handles.cf === profile.cfHandle
+    && cached.handles.atc === profile.atcHandle
+    && cached.handles.nc === profile.ncHandle;
 }
 
 function buildHeatmap(buckets: PlatformBuckets<SubmissionDay[]>): Record<string, HeatmapProblem[]> {
@@ -141,34 +155,100 @@ function buildHeatmap(buckets: PlatformBuckets<SubmissionDay[]>): Record<string,
 
 /* ========== API ========== */
 
-async function fetchUserData(slug: string, force = false) {
-  const url = `/api/user?slug=${encodeURIComponent(slug)}${force ? "&refresh=1" : ""}`;
-  const resp = await fetch(url);
-  if (!resp.ok) throw new Error("获取用户数据失败");
-  return resp.json() as Promise<{ cf: RatingData; atc: RatingData; nc: RatingData; cfContestHistory: CFContestHistoryEntry[]; atcContestHistory: AtCContestHistoryEntry[]; ncContestHistory: NCContestHistoryEntry[]; cached: boolean }>;
+interface UserApiResponse {
+  cf: RatingData;
+  atc: RatingData;
+  nc: RatingData;
+  cached: boolean;
+  refreshing?: boolean;
 }
 
-async function fetchSubmissions(slug: string, force = false): Promise<PlatformBuckets<SubmissionDay[]> & { cached?: boolean }> {
-  const url = `/api/submissions?slug=${encodeURIComponent(slug)}${force ? "&refresh=1" : ""}`;
-  const resp = await fetch(url);
-  if (!resp.ok) return emptyBuckets();
+interface SubmissionsApiResponse extends PlatformBuckets<SubmissionDay[]> {
+  cached?: boolean;
+  refreshing?: boolean;
+}
+
+interface ContestHistoryApiResponse {
+  cfContestHistory: CFContestHistoryEntry[];
+  atcContestHistory: AtCContestHistoryEntry[];
+  ncContestHistory: NCContestHistoryEntry[];
+}
+
+async function fetchUserData(
+  slug: string,
+  handles: { cf: string; atc: string; nc: string },
+  force = false,
+): Promise<UserApiResponse> {
+  const params = new URLSearchParams({
+    slug,
+    cfHandle: handles.cf,
+    atcHandle: handles.atc,
+    ncHandle: handles.nc,
+  });
+  if (force) params.set("refresh", "1");
+  const url = `/api/user?${params.toString()}`;
+  const resp = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+  if (!resp.ok) throw new Error("获取用户数据失败");
+  return resp.json();
+}
+
+async function fetchSubmissions(
+  slug: string,
+  handles: { cf: string; atc: string; nc: string },
+  force = false,
+): Promise<SubmissionsApiResponse> {
+  const params = new URLSearchParams({
+    slug,
+    cfHandle: handles.cf,
+    atcHandle: handles.atc,
+    ncHandle: handles.nc,
+  });
+  if (force) params.set("refresh", "1");
+  const url = `/api/submissions?${params.toString()}`;
+  const resp = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+  if (!resp.ok) throw new Error("获取提交记录失败");
+  return resp.json();
+}
+
+async function fetchContestHistory(
+  slug: string,
+  handles: { cf: string; atc: string; nc: string },
+): Promise<ContestHistoryApiResponse> {
+  const params = new URLSearchParams({
+    slug,
+    cfHandle: handles.cf,
+    atcHandle: handles.atc,
+    ncHandle: handles.nc,
+  });
+  const resp = await fetch(`/api/user/contest-history?${params.toString()}`, {
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!resp.ok) throw new Error("获取比赛历史失败");
   return resp.json();
 }
 
 async function fetchContests(): Promise<PlatformBuckets<Contest[]>> {
-  const resp = await fetch("/api/contests");
-  if (!resp.ok) return { cf: [], atc: [], nc: [] };
+  const resp = await fetch("/api/contests", { signal: AbortSignal.timeout(30_000) });
+  if (!resp.ok) throw new Error("比赛数据暂时无法加载");
   return resp.json();
 }
 
 /* ========== 组件 ========== */
 
+function BackIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="m12.5 5-5 5 5 5" />
+    </svg>
+  );
+}
+
 export default function HomePageClient({ profile: initialProfile }: Props) {
-  const router = useRouter();
   const slug = initialProfile.slug;
 
   const [profile, setProfile] = useState<UserProfile>(initialProfile);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [canEdit, setCanEdit] = useState(false);
 
   const [cfRating, setCFRating] = useState<RatingData>(defaultRating(initialProfile.cfHandle));
   const [atcRating, setAtcRating] = useState<RatingData>(defaultRating(initialProfile.atcHandle));
@@ -180,67 +260,191 @@ export default function HomePageClient({ profile: initialProfile }: Props) {
   const [cfContestHistory, setCFContestHistory] = useState<CFContestHistoryEntry[]>([]);
   const [atcContestHistory, setAtCContestHistory] = useState<AtCContestHistoryEntry[]>([]);
   const [ncContestHistory, setNCContestHistory] = useState<NCContestHistoryEntry[]>([]);
-  const [fetching, setFetching] = useState(true);
+  const [ratingLoading, setRatingLoading] = useState(false);
+  const [submissionsLoading, setSubmissionsLoading] = useState(false);
+  const [submissionsRefreshing, setSubmissionsRefreshing] = useState(false);
+  const [contestsLoading, setContestsLoading] = useState(false);
   const [fetchError, setFetchError] = useState("");
   const [view, setView] = useState<View>("hero");
 
   const mountedRef = useRef(false);
+  const profileRef = useRef(profile);
+  const loadedViewsRef = useRef(new Set<View>());
+  const requestGenerationRef = useRef(0);
 
-  const refreshAll = useCallback(async (opts?: { force?: boolean }) => {
+  const fetching = ratingLoading || submissionsLoading || contestsLoading;
+  const heatmapLoading = submissionsLoading || submissionsRefreshing;
+
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
+
+  const refreshAll = useCallback(async (opts: { force?: boolean; targetView: Section }) => {
     const force = opts?.force ?? false;
-    setFetching(true);
+    const targetView = opts.targetView;
+    const generation = ++requestGenerationRef.current;
+    const isCurrent = () => generation === requestGenerationRef.current;
+    setRatingLoading(false);
+    setSubmissionsLoading(false);
+    setSubmissionsRefreshing(false);
+    setContestsLoading(false);
     setFetchError("");
+    const errors: string[] = [];
+    const notices: string[] = [];
+    const tasks: Promise<void>[] = [];
 
-    const [userResult, subsResult, contestsResult] = await Promise.allSettled([
-      fetchUserData(slug, force),
-      fetchSubmissions(slug, force),
-      fetchContests(),
-    ]);
+    const applyUserData = (v: UserApiResponse) => {
+      if (!isCurrent()) return;
+      const currentProfile = profileRef.current;
+      const nextCF = { ...v.cf, handle: v.cf.handle || currentProfile.cfHandle };
+      const nextAtC = { ...v.atc, handle: v.atc.handle || currentProfile.atcHandle };
+      const nextNC = { ...v.nc, handle: v.nc.handle || currentProfile.ncHandle };
+      setCFRating(nextCF); setAtcRating(nextAtC); setNCRating(nextNC);
+      safeSet(k(slug, "rating"), { cf: nextCF, atc: nextAtC, nc: nextNC });
+    };
 
-    if (userResult.status === "fulfilled") {
-      const v = userResult.value;
-      setCFRating(v.cf); setAtcRating(v.atc); setNCRating(v.nc);
-      if (v.cfContestHistory) setCFContestHistory(v.cfContestHistory);
-      if (v.atcContestHistory) setAtCContestHistory(v.atcContestHistory);
-      if (v.ncContestHistory) setNCContestHistory(v.ncContestHistory);
-      safeSet(k(slug, "rating"), { cf: v.cf, atc: v.atc, nc: v.nc });
-    }
-
-    if (subsResult.status === "fulfilled") {
-      const data = subsResult.value;
+    const applySubmissions = (data: SubmissionsApiResponse) => {
+      if (!isCurrent()) return;
       const buckets: PlatformBuckets<SubmissionDay[]> = { cf: data.cf, atc: data.atc, nc: data.nc };
       const hasAny = buckets.cf.length || buckets.atc.length || buckets.nc.length;
       if (hasAny) {
         setSubs(buckets);
-        safeSet(k(slug, "subs"), buckets);
+        const currentProfile = profileRef.current;
+        safeSet(k(slug, "subs"), {
+          handles: { cf: currentProfile.cfHandle, atc: currentProfile.atcHandle, nc: currentProfile.ncHandle },
+          buckets,
+        } satisfies SubmissionCache);
         setHeatmapData(buildHeatmap(buckets));
-      } else {
-        setFetchError("暂无提交记录,设置三平台账号或等待 cron 抓取");
+      } else if (!data.refreshing) {
+        notices.push("暂无提交记录,设置三平台账号或等待后台抓取");
       }
+    };
+
+    const pollUserRefresh = async () => {
+      for (let attempt = 0; attempt < 12 && isCurrent(); attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        if (!isCurrent()) return;
+        try {
+          const currentProfile = profileRef.current;
+          const data = await fetchUserData(slug, {
+            cf: currentProfile.cfHandle,
+            atc: currentProfile.atcHandle,
+            nc: currentProfile.ncHandle,
+          });
+          applyUserData(data);
+          if (!data.refreshing) return;
+        } catch {
+          return;
+        }
+      }
+    };
+
+    const pollSubmissionsRefresh = async () => {
+      if (isCurrent()) setSubmissionsRefreshing(true);
+      try {
+        for (let attempt = 0; attempt < 15 && isCurrent(); attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          if (!isCurrent()) return;
+          try {
+            const currentProfile = profileRef.current;
+            const data = await fetchSubmissions(slug, {
+              cf: currentProfile.cfHandle,
+              atc: currentProfile.atcHandle,
+              nc: currentProfile.ncHandle,
+            });
+            applySubmissions(data);
+            if (!data.refreshing) return;
+          } catch {
+            return;
+          }
+        }
+      } finally {
+        if (isCurrent()) setSubmissionsRefreshing(false);
+      }
+    };
+
+    if (targetView === "home") {
+      setRatingLoading(true);
+      tasks.push(
+        fetchUserData(slug, {
+          cf: profileRef.current.cfHandle,
+          atc: profileRef.current.atcHandle,
+          nc: profileRef.current.ncHandle,
+        }, force)
+          .then((data) => {
+            applyUserData(data);
+            if (data.refreshing) void pollUserRefresh();
+          })
+          .catch((error) => { errors.push(`用户数据(${String(error)})`); })
+          .finally(() => { if (isCurrent()) setRatingLoading(false); }),
+      );
+
+      tasks.push(
+        fetchContestHistory(slug, {
+          cf: profileRef.current.cfHandle,
+          atc: profileRef.current.atcHandle,
+          nc: profileRef.current.ncHandle,
+        })
+          .then((data) => {
+            if (!isCurrent()) return;
+            setCFContestHistory(data.cfContestHistory);
+            setAtCContestHistory(data.atcContestHistory);
+            setNCContestHistory(data.ncContestHistory);
+            const currentProfile = profileRef.current;
+            safeSet(k(slug, "contest-history"), {
+              handles: {
+                cf: currentProfile.cfHandle,
+                atc: currentProfile.atcHandle,
+                nc: currentProfile.ncHandle,
+              },
+              ...data,
+            } satisfies ContestHistoryCache);
+          })
+          .catch((error) => { errors.push(`比赛历史(${String(error)})`); }),
+      );
     }
 
-    if (contestsResult.status === "fulfilled") {
-      setContests(contestsResult.value);
+    if (targetView === "home" || targetView === "submissions") {
+      setSubmissionsLoading(true);
+      tasks.push(
+        fetchSubmissions(slug, {
+          cf: profileRef.current.cfHandle,
+          atc: profileRef.current.atcHandle,
+          nc: profileRef.current.ncHandle,
+        }, force)
+          .then((data) => {
+            applySubmissions(data);
+            if (data.refreshing) void pollSubmissionsRefresh();
+          })
+          .catch((error) => { errors.push(`提交记录(${String(error)})`); })
+          .finally(() => { if (isCurrent()) setSubmissionsLoading(false); }),
+      );
     }
 
-    const errors = [
-      userResult.status === "rejected" && `用户数据(${userResult.reason})`,
-      subsResult.status === "rejected" && `提交记录(${subsResult.reason})`,
-      contestsResult.status === "rejected" && `比赛(${contestsResult.reason})`,
-    ].filter(Boolean);
-    const statuses = [
-      userResult.status === "fulfilled" && "用户数据",
-      subsResult.status === "fulfilled" && "提交记录",
-      contestsResult.status === "fulfilled" && "比赛",
-    ].filter(Boolean);
+    if (targetView === "contests") {
+      setContestsLoading(true);
+      tasks.push(
+        fetchContests()
+          .then((data) => { if (isCurrent()) setContests(data); })
+          .catch((error) => { errors.push(`比赛(${String(error)})`); })
+          .finally(() => { if (isCurrent()) setContestsLoading(false); }),
+      );
+    }
+
+    await Promise.all(tasks);
+    if (!isCurrent()) return;
+
     if (errors.length > 0) {
-      setFetchError(`${statuses.join("、")}已加载；${errors.join("；")} 失败`);
+      setFetchError(`${errors.join("；")}失败，请重试`);
+      return false;
     }
-
-    setFetching(false);
+    if (notices.length > 0) {
+      setFetchError(notices.join("；"));
+    }
+    return true;
   }, [slug]);
 
-  // 挂载:版本检查 → 读 localStorage → 拉远程
+  // 挂载:版本检查 → 读 localStorage。数据页在真正进入对应视图后再拉取。
   // 这里 setState-in-effect 是有意的一次性 hydration,
   // 等同于 useSyncExternalStore 的浏览器侧 lazy read,功能正确
   /* eslint-disable react-hooks/set-state-in-effect */
@@ -249,18 +453,29 @@ export default function HomePageClient({ profile: initialProfile }: Props) {
     mountedRef.current = true;
 
     const cleared = ensureCacheVersion();
+    fetch("/api/profile/ownership", { cache: "no-store" })
+      .then((response) => response.ok ? response.json() : { canEdit: false })
+      .then((data: { canEdit?: boolean; slug?: string }) => setCanEdit(data.canEdit === true && data.slug === slug))
+      .catch(() => setCanEdit(false));
 
     if (!cleared) {
+      const effectiveProfile = initialProfile;
       const savedRating = safeGet<{ cf?: RatingData; atc?: RatingData; nc?: RatingData }>(k(slug, "rating"));
-      if (savedRating) {
+      if (savedRating && ratingCacheMatchesProfile(savedRating, effectiveProfile)) {
         if (savedRating.cf) setCFRating(savedRating.cf);
         if (savedRating.atc) setAtcRating(savedRating.atc);
         if (savedRating.nc) setNCRating(savedRating.nc);
       }
-      const savedSubs = safeGet<PlatformBuckets<SubmissionDay[]>>(k(slug, "subs"));
-      if (savedSubs) {
-        setSubs(savedSubs);
-        setHeatmapData(buildHeatmap(savedSubs));
+      const savedSubs = safeGet<SubmissionCache>(k(slug, "subs"));
+      if (savedSubs && submissionCacheMatchesProfile(savedSubs, effectiveProfile)) {
+        setSubs(savedSubs.buckets);
+        setHeatmapData(buildHeatmap(savedSubs.buckets));
+      }
+      const savedContestHistory = safeGet<ContestHistoryCache>(k(slug, "contest-history"));
+      if (savedContestHistory && contestHistoryCacheMatchesProfile(savedContestHistory, effectiveProfile)) {
+        setCFContestHistory(savedContestHistory.cfContestHistory);
+        setAtCContestHistory(savedContestHistory.atcContestHistory);
+        setNCContestHistory(savedContestHistory.ncContestHistory);
       }
     }
 
@@ -268,9 +483,19 @@ export default function HomePageClient({ profile: initialProfile }: Props) {
     const h = window.location.hash.slice(1);
     if (h === "home" || h === "submissions" || h === "contests") setView(h);
 
-    refreshAll();
-  }, [slug, refreshAll]);
+  }, [initialProfile, slug]);
   /* eslint-enable react-hooks/set-state-in-effect */
+
+  useEffect(() => {
+    if (view === "hero" || loadedViewsRef.current.has(view)) return;
+    let cancelled = false;
+    void refreshAll({ targetView: view }).then((loaded) => {
+      if (cancelled || !loaded) return;
+      loadedViewsRef.current.add(view);
+      if (view === "home") loadedViewsRef.current.add("submissions");
+    });
+    return () => { cancelled = true; };
+  }, [refreshAll, view]);
 
   /* 视图切换写入浏览器历史 + URL hash:
    * - 后退/侧键回到首屏而不是退出网站
@@ -281,6 +506,13 @@ export default function HomePageClient({ profile: initialProfile }: Props) {
     window.history.pushState({ view: s }, "", `#${s}`);
     setView(s);
   }, []);
+
+  const retryCurrentView = useCallback(() => {
+    if (view === "hero") return;
+    loadedViewsRef.current.delete(view);
+    if (view === "home") loadedViewsRef.current.delete("submissions");
+    void refreshAll({ targetView: view });
+  }, [refreshAll, view]);
 
   const backToHero = useCallback(() => {
     // 由 enterSection 压入的历史 → 正常后退;刷新/直链进入(历史是 Next 内部状态)→ 原地切回
@@ -304,18 +536,31 @@ export default function HomePageClient({ profile: initialProfile }: Props) {
 
   const handleSave = useCallback(async (data: UserProfile) => {
     const merged = { ...profile, ...data, slug }; // slug 不可改
-    setProfile(merged);
-
-    const res = await fetch("/api/profile", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(merged),
-    });
-
-    if (!res.ok) {
-      setFetchError("保存资料失败,请重试");
-      return;
+    let res: Response;
+    try {
+      res = await fetch("/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(merged),
+        signal: AbortSignal.timeout(8_000),
+      });
+    } catch (error) {
+      return {
+        ok: false,
+        error: error instanceof DOMException && error.name === "TimeoutError"
+          ? "保存超过 8 秒，数据库当前不可用，请稍后重试"
+          : "无法连接服务器，资料未保存",
+      };
     }
+
+    const payload = await res.json().catch(() => ({})) as Partial<UserProfile> & { error?: string };
+    if (!res.ok) return { ok: false, error: payload.error || "保存资料失败,请重试" };
+
+    const saved = { ...merged, ...payload, slug };
+    profileRef.current = saved;
+    setProfile(saved);
+    safeSet(k(slug, "profile"), saved);
+    setFetchError("");
 
     const changed =
       data.cfHandle !== profile.cfHandle ||
@@ -323,84 +568,109 @@ export default function HomePageClient({ profile: initialProfile }: Props) {
       data.ncHandle !== profile.ncHandle;
 
     if (changed) {
+      setCFRating(defaultRating(saved.cfHandle));
+      setAtcRating(defaultRating(saved.atcHandle));
+      setNCRating(defaultRating(saved.ncHandle));
+      setCFContestHistory([]);
+      setAtCContestHistory([]);
+      setNCContestHistory([]);
+      const empty = emptyBuckets();
+      setSubs(empty);
+      setHeatmapData({});
       // 清掉本地缓存，避免下次加载时先渲染旧handle的数据
       try {
         localStorage.removeItem(k(slug, "rating"));
         localStorage.removeItem(k(slug, "subs"));
+        localStorage.removeItem(k(slug, "contest-history"));
       } catch { /* ignore */ }
-      await refreshAll({ force: true });
+      loadedViewsRef.current.delete("home");
+      loadedViewsRef.current.delete("submissions");
+      if (view === "home" || view === "submissions") {
+        void refreshAll({ targetView: view, force: true });
+      }
     }
-  }, [profile, slug, refreshAll]);
+    return { ok: true };
+  }, [profile, slug, refreshAll, view]);
 
   return (
     <>
       {view === "hero" ? (
-        <>
-          {/* 进站首屏:只有人物与功能入口,不展示数据 */}
-          <HomeHero
-            name={profile.name}
-            cfHandle={profile.cfHandle}
-            atcHandle={profile.atcHandle}
-            ncHandle={profile.ncHandle}
-            onEnterSection={enterSection}
-            onOpenSettings={() => setSettingsOpen(true)}
-          />
-
-          {/* 首屏下方:待规划区域,先留框架 */}
-          <div className="max-w-6xl mx-auto px-6 pb-10">
-            <div className="h-px mb-6" style={{ background: "var(--surface-border)" }} />
-            <div
-              className="rounded-2xl border border-dashed flex items-center justify-center h-40 text-xs text-muted-foreground/60"
-              style={{ borderColor: "var(--surface-border)" }}
-            >
-              待规划区域
-            </div>
-          </div>
-        </>
+        <HomeHero
+          name={profile.name}
+          avatar={profile.avatar}
+          signature={profile.signature}
+          cfHandle={profile.cfHandle}
+          atcHandle={profile.atcHandle}
+          ncHandle={profile.ncHandle}
+          onEnterSection={enterSection}
+          onOpenSettings={canEdit ? () => setSettingsOpen(true) : undefined}
+        />
       ) : (
-        <div className="max-w-6xl mx-auto px-6 pt-5 pb-8">
-          {/* 数据页顶栏:返回首屏 + 页面标题 */}
-          <div className="flex items-center gap-3 mb-5">
+        <div className="data-shell">
+          <div className="data-header">
             <button
               onClick={backToHero}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-foreground/70 hover:text-foreground transition-colors"
-              style={{ background: "var(--surface-bg)", border: "1px solid var(--surface-border)" }}
+              className="back-button"
+              title="返回工作台"
+              aria-label="返回工作台"
             >
-              ← 返回
+              <BackIcon />
             </button>
-            <h2 className="text-sm font-medium text-muted-foreground">
-              {view === "home" && "首页 · Rating 与统计"}
-              {view === "submissions" && "学习记录"}
-              {view === "contests" && "近期比赛"}
-            </h2>
-            {fetching && (
-              <span className="inline-block w-3 h-3 border-2 rounded-full animate-spin" style={{ borderColor: "var(--accent-soft)", borderTopColor: "var(--accent)" }} />
-            )}
+            <div className="min-w-0">
+              <h2 className="data-title">
+                {view === "home" && "训练总览"}
+                {view === "submissions" && "提交记录"}
+                {view === "contests" && "比赛日程"}
+              </h2>
+              <div className="data-subtitle">
+                {view === "home" && "Rating 走势、刷题热力图与训练洞察"}
+                {view === "submissions" && "按成员、平台和日期回顾提交"}
+                {view === "contests" && "三平台近期赛程与报名状态"}
+              </div>
+            </div>
+            <div className="ml-auto flex items-center gap-3">
+              <span className="hidden sm:inline text-[10px] text-muted-foreground font-mono uppercase tracking-[0.08em]">{profile.name}</span>
+              {fetching && (
+                <span className="inline-block w-3.5 h-3.5 border-2 rounded-full animate-spin" style={{ borderColor: "var(--accent-soft)", borderTopColor: "var(--accent)" }} />
+              )}
+            </div>
           </div>
-          {fetchError && <div className="text-xs text-red-400/80 mb-4">{fetchError}</div>}
+          {fetchError && (
+            <div className="error-banner flex items-center justify-between gap-3">
+              <span>{fetchError}</span>
+              <button type="button" onClick={retryCurrentView} className="capsule shrink-0">
+                重新加载
+              </button>
+            </div>
+          )}
 
           {view === "home" && (
             <section className="mb-8">
-              <RatingCard cf={cfRating} atc={atcRating} nc={ncRating} cfContestHistory={cfContestHistory} atcContestHistory={atcContestHistory} ncContestHistory={ncContestHistory} heatmapData={heatmapData} loading={fetching} />
+              <RatingCard cf={cfRating} atc={atcRating} nc={ncRating} cfContestHistory={cfContestHistory} atcContestHistory={atcContestHistory} ncContestHistory={ncContestHistory} heatmapData={heatmapData} loading={heatmapLoading} />
               <InsightCards subs={subs} />
             </section>
           )}
 
           {view === "submissions" && (
-            <SubmissionLog cfSubmissions={subs.cf} atcSubmissions={subs.atc} ncSubmissions={subs.nc} slug={slug} />
+            <SubmissionLog cfSubmissions={subs.cf} atcSubmissions={subs.atc} ncSubmissions={subs.nc} loading={submissionsLoading || submissionsRefreshing} slug={slug} />
           )}
 
           {view === "contests" && (
-            <ContestCalendar cfContests={contests.cf} atcContests={contests.atc} ncContests={contests.nc} />
+            <ContestCalendar
+              cfContests={contests.cf}
+              atcContests={contests.atc}
+              ncContests={contests.nc}
+              cfHandle={profile.cfHandle}
+              atcHandle={profile.atcHandle}
+              ncHandle={profile.ncHandle}
+              loading={contestsLoading}
+            />
           )}
         </div>
       )}
 
-      {/* 右下角 Live2D 桌宠:数据就绪后按今日 AC 数打招呼 */}
-      <DesktopPet todaySolved={fetching ? undefined : countTodaySolved(subs)} />
-
       <SettingsModal
-        isOpen={settingsOpen}
+        isOpen={canEdit && settingsOpen}
         onClose={() => setSettingsOpen(false)}
         profile={profile}
         onSave={handleSave}

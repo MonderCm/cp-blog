@@ -1,5 +1,7 @@
 import { access, readFile } from "fs/promises";
 import { join } from "path";
+import { formatShanghaiDate, formatShanghaiDateTime } from "@/lib/date-time";
+import { BoundedCache } from "@/lib/bounded-cache";
 
 /**
  * NowCoder（牛客网）API 封装
@@ -58,11 +60,21 @@ interface NCRatingHistoryEntry {
   rating: number;
 }
 
-export async function fetchNCContestHistory(uid: string): Promise<NCContestHistoryEntry[]> {
+const RATING_HISTORY_CACHE_TTL = 30 * 60 * 1000;
+const ratingHistoryCache = new BoundedCache<string, NCRatingHistoryEntry[]>(500, RATING_HISTORY_CACHE_TTL);
+const ratingHistoryRequests = new Map<string, Promise<NCRatingHistoryEntry[]>>();
+
+async function fetchNCRatingHistory(uid: string): Promise<NCRatingHistoryEntry[]> {
   if (!uid) return [];
-  try {
+  const cached = ratingHistoryCache.get(uid);
+  if (cached) return cached;
+
+  const pending = ratingHistoryRequests.get(uid);
+  if (pending) return pending;
+
+  const request = (async () => {
     const resp = await fetch(
-      `https://ac.nowcoder.com/acm/contest/rating-history?uid=${uid}`,
+      `https://ac.nowcoder.com/acm/contest/rating-history?uid=${encodeURIComponent(uid)}`,
       {
         headers: {
           "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
@@ -72,14 +84,31 @@ export async function fetchNCContestHistory(uid: string): Promise<NCContestHisto
         },
         next: { revalidate: 1800 },
         signal: AbortSignal.timeout(8000),
-      }
+      },
     );
-    if (!resp.ok) return [];
+    if (!resp.ok) throw new Error(`NowCoder rating history returned ${resp.status}`);
     const data = await resp.json();
-    if (data.code !== 0 || !Array.isArray(data.data)) return [];
-    const entries = data.data as NCRatingHistoryEntry[];
+    if (data.code !== 0 || !Array.isArray(data.data)) {
+      throw new Error("NowCoder rating history response was invalid");
+    }
+    const value = data.data as NCRatingHistoryEntry[];
+    ratingHistoryCache.set(uid, value);
+    return value;
+  })();
+  ratingHistoryRequests.set(uid, request);
+  try {
+    return await request;
+  } finally {
+    ratingHistoryRequests.delete(uid);
+  }
+}
+
+export async function fetchNCContestHistory(uid: string): Promise<NCContestHistoryEntry[]> {
+  if (!uid) return [];
+  try {
+    const entries = await fetchNCRatingHistory(uid);
     return entries.map((e, i) => ({
-      date: new Date(e.time).toISOString().slice(0, 10),
+      date: formatShanghaiDate(e.time),
       oldRating: i > 0 ? Math.round(entries[i - 1].rating) : 0,
       newRating: Math.round(e.rating),
     }));
@@ -131,8 +160,7 @@ function formatNCContest(c: NCCalendarContest): NCContestRaw {
   const endMs = typeof c.endTime === "number" ? c.endTime : Number(c.endTime || startMs + 7200000); // 默认2小时
   
   const startDate = new Date(startMs);
-  const dateStr = startDate.toISOString().slice(0, 10);
-  const timeStr = startDate.toTimeString().slice(0, 5);
+  const { date: dateStr, time: timeStr } = formatShanghaiDateTime(startDate);
 
   const durationMs = endMs - startMs;
   const hours = Math.floor(durationMs / 3600000);
@@ -158,17 +186,20 @@ export async function fetchNCRating(uid: string): Promise<NCRatingResult> {
   }
 
   try {
-    const resp = await fetch(
-      `https://ac.nowcoder.com/acm/contest/profile/${uid}/`,
-      {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-          Referer: "https://ac.nowcoder.com/",
+    const [resp, ratingHistory] = await Promise.all([
+      fetch(
+        `https://ac.nowcoder.com/acm/contest/profile/${encodeURIComponent(uid)}/`,
+        {
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            Referer: "https://ac.nowcoder.com/",
+          },
+          next: { revalidate: 1800 },
+          signal: AbortSignal.timeout(8000),
         },
-        next: { revalidate: 1800 },
-        signal: AbortSignal.timeout(8000),
-      }
-    );
+      ),
+      fetchNCRatingHistory(uid).catch(() => []),
+    ]);
 
     if (!resp.ok) {
       return { uid, rating: 0, rank: "unrated", maxRating: 0, maxRank: "unrated", history: [] };
@@ -205,34 +236,17 @@ export async function fetchNCRating(uid: string): Promise<NCRatingResult> {
       }
     }
 
-    // 从 rating-history API 获取历史数据
-    try {
-      const historyResp = await fetch(
-        `https://ac.nowcoder.com/acm/contest/rating-history?uid=${uid}`,
-        {
-          headers: {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-            "Accept": "application/json",
-            "X-Requested-With": "XMLHttpRequest",
-            "Referer": "https://ac.nowcoder.com/",
-          },
-          next: { revalidate: 1800 },
-          signal: AbortSignal.timeout(8000),
-        }
-      );
-      if (historyResp.ok) {
-        const historyData = await historyResp.json();
-        if (historyData.code === 0 && Array.isArray(historyData.data)) {
-          for (const entry of historyData.data as NCRatingHistoryEntry[]) {
-            const d = new Date(entry.time);
-            const yearMonth = `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}`;
-            history.push({ date: yearMonth, rating: Math.round(entry.rating) });
-          }
-        }
-      }
-    } catch {
-      // 降级：至少添加当前 rating
+    for (const entry of ratingHistory) {
+      const d = new Date(entry.time);
+      const yearMonth = `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, '0')}`;
+      history.push({ date: yearMonth, rating: Math.round(entry.rating) });
     }
+
+    if (rating === 0 && ratingHistory.length > 0) {
+      rating = Math.round(ratingHistory[ratingHistory.length - 1].rating);
+      rank = ncRankName(rating);
+    }
+    const maxRating = Math.max(rating, ...ratingHistory.map((entry) => Math.round(entry.rating)));
 
     // 如果没有历史数据，至少添加当前 rating
     if (history.length === 0 && rating > 0) {
@@ -245,8 +259,8 @@ export async function fetchNCRating(uid: string): Promise<NCRatingResult> {
       uid,
       rating,
       rank,
-      maxRating: rating, // 牛客不提供历史最高分，用当前值
-      maxRank: rank,
+      maxRating,
+      maxRank: ncRankName(maxRating),
       history,
     };
   } catch (e) {

@@ -7,7 +7,7 @@ import { refreshUserRating, refreshUserSubmissions } from "@/lib/refresh-user";
  * 触发:外部 cron(Vercel Cron / GitHub Actions),需带 Bearer CRON_SECRET
  */
 
-const CONCURRENCY = 3; // 多用户场景调低,避免 CF API 触发限流
+const CONCURRENCY = 2; // 同时兼顾外部 API 限流和小型数据库连接池
 
 async function runWithConcurrency<T>(items: T[], limit: number, worker: (item: T) => Promise<void>) {
   let index = 0;
@@ -32,37 +32,48 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const users = await prisma.user.findMany({ take: 200 });
-    const result = { users: users.length, updated: 0, partial: 0, failed: 0 };
+    const result = { users: 0, updated: 0, partial: 0, failed: 0 };
     const errors: { slug: string; reason: string }[] = [];
+    let cursor: string | undefined;
 
-    await runWithConcurrency(users, CONCURRENCY, async (user) => {
-      try {
-        // 拉取 rating + history
-        const ratingResult = await refreshUserRating(
-          user.id, user.cfHandle, user.atcHandle, user.ncHandle, { force: true },
-        );
+    while (true) {
+      const users = await prisma.user.findMany({
+        take: 100,
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        orderBy: { id: "asc" },
+        select: { id: true, slug: true, cfHandle: true, atcHandle: true, ncHandle: true },
+      });
+      if (users.length === 0) break;
+      result.users += users.length;
 
-        // 拉取提交记录
-        const subsResult = await refreshUserSubmissions(
-          user.id, user.cfHandle, user.atcHandle, user.ncHandle,
-          { cfOnlyAC: true, atcOnlyAC: true, ncOnlyAC: true },
-        );
+      await runWithConcurrency(users, CONCURRENCY, async (user) => {
+        try {
+          const ratingResult = await refreshUserRating(
+            user.id, user.cfHandle, user.atcHandle, user.ncHandle,
+          );
+          const subsResult = await refreshUserSubmissions(
+            user.id, user.cfHandle, user.atcHandle, user.ncHandle,
+          );
 
-        if (ratingResult.failed.length > 0) {
-          result.partial++;
-          errors.push({ slug: user.slug, reason: `partial rating: ${ratingResult.failed.join(",")}` });
-        } else if (subsResult.failed.length > 0) {
-          result.partial++;
-          errors.push({ slug: user.slug, reason: `partial subs: ${subsResult.failed.join(",")}` });
-        } else {
-          result.updated++;
+          if (ratingResult.failed.length > 0) {
+            result.partial++;
+            errors.push({ slug: user.slug, reason: `partial rating: ${ratingResult.failed.join(",")}` });
+          } else if (subsResult.failed.length > 0) {
+            result.partial++;
+            errors.push({ slug: user.slug, reason: `partial subs: ${subsResult.failed.join(",")}` });
+          } else {
+            result.updated++;
+          }
+        } catch (e) {
+          console.error(`[cron] refresh ${user.slug} failed:`, e);
+          result.failed++;
+          errors.push({ slug: user.slug, reason: "database update failed" });
         }
-      } catch (e) {
-        result.failed++;
-        errors.push({ slug: user.slug, reason: `db update: ${e}` });
-      }
-    });
+      });
+
+      cursor = users[users.length - 1].id;
+      if (users.length < 100) break;
+    }
 
     return NextResponse.json({
       ...result,
@@ -70,6 +81,7 @@ export async function GET(request: NextRequest) {
       ts: new Date().toISOString(),
     });
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    console.error("[cron] refresh failed:", e);
+    return NextResponse.json({ error: "refresh failed" }, { status: 500 });
   }
 }

@@ -1,19 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { writeFile, mkdir } from "fs/promises";
+import { writeFile, mkdir, readdir, unlink } from "fs/promises";
 import { join } from "path";
 import { existsSync } from "fs";
+import sharp from "sharp";
 import { isValidSlug } from "@/lib/profile";
 import { getVisitorSlug } from "@/lib/visitor";
-
-const UPLOAD_DIR = join(process.cwd(), "public", "uploads", "avatars");
+import { internalError } from "@/lib/api";
+import { takeRateLimit } from "@/lib/rate-limit";
+import { rejectCrossOriginMutation, rejectInvalidContentLength } from "@/lib/request-security";
+import { assertPersistentUploadStorage, avatarUploadDirectory, avatarUploadPublicUrl } from "@/lib/storage";
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
-const ALLOWED_TYPES = new Map([
-  ["image/jpeg", "jpg"],
-  ["image/png", "png"],
-  ["image/gif", "gif"],
-  ["image/webp", "webp"],
-  ["image/svg+xml", "svg"],
-]);
+const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const MAX_PIXELS = 16_000_000;
 
 /**
  * POST /api/upload-avatar
@@ -22,6 +20,12 @@ const ALLOWED_TYPES = new Map([
  */
 export async function POST(request: NextRequest) {
   try {
+    const originError = rejectCrossOriginMutation(request);
+    if (originError) return originError;
+    const sizeError = rejectInvalidContentLength(request, MAX_SIZE + 256 * 1024, true);
+    if (sizeError) return sizeError;
+    assertPersistentUploadStorage();
+    const uploadDir = avatarUploadDirectory();
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
     const slugRaw = formData.get("slug");
@@ -36,26 +40,51 @@ export async function POST(request: NextRequest) {
     if (slug !== (await getVisitorSlug())) {
       return NextResponse.json({ error: "只能修改自己的空间" }, { status: 403 });
     }
+    if (!takeRateLimit(`avatar:${slug}`, 10, 60 * 60 * 1000)) {
+      return NextResponse.json({ error: "上传过于频繁" }, { status: 429 });
+    }
 
-    const safeExt = ALLOWED_TYPES.get(file.type);
-    if (!safeExt) {
-      return NextResponse.json({ error: "仅支持图片文件" }, { status: 400 });
+    if (!ALLOWED_TYPES.has(file.type)) {
+      return NextResponse.json({ error: "仅支持 JPG、PNG、WebP" }, { status: 400 });
     }
     if (file.size > MAX_SIZE) {
       return NextResponse.json({ error: "文件大小不能超过 5MB" }, { status: 400 });
     }
 
-    if (!existsSync(UPLOAD_DIR)) {
-      await mkdir(UPLOAD_DIR, { recursive: true });
+    if (!existsSync(uploadDir)) {
+      await mkdir(uploadDir, { recursive: true });
     }
 
-    // 命名:<slug>_<timestamp>.<ext>;时间戳避免浏览器缓存旧头像
-    const filename = `${slug}_${Date.now()}.${safeExt}`;
     const buffer = Buffer.from(await file.arrayBuffer());
-    await writeFile(join(UPLOAD_DIR, filename), buffer);
+    let image: ReturnType<typeof sharp>;
+    try {
+      image = sharp(buffer, { failOn: "error", limitInputPixels: MAX_PIXELS });
+      const metadata = await image.metadata();
+      if (!metadata.width || !metadata.height || metadata.width * metadata.height > MAX_PIXELS) {
+        return NextResponse.json({ error: "图片尺寸过大" }, { status: 400 });
+      }
+      if (!metadata.format || !["jpeg", "png", "webp"].includes(metadata.format)) {
+        return NextResponse.json({ error: "图片内容与格式不匹配" }, { status: 400 });
+      }
+    } catch {
+      return NextResponse.json({ error: "无法解析图片文件" }, { status: 400 });
+    }
 
-    return NextResponse.json({ url: `/uploads/avatars/${filename}` });
+    const filename = `${slug}_${Date.now()}.webp`;
+    const output = await image
+      .rotate()
+      .resize(512, 512, { fit: "cover", withoutEnlargement: true })
+      .webp({ quality: 86 })
+      .toBuffer();
+    await writeFile(join(uploadDir, filename), output, { flag: "wx" });
+
+    const oldFiles = await readdir(uploadDir);
+    await Promise.all(oldFiles
+      .filter((name) => name.startsWith(`${slug}_`) && name !== filename)
+      .map((name) => unlink(join(uploadDir, name)).catch(() => {})));
+
+    return NextResponse.json({ url: avatarUploadPublicUrl(filename) });
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return internalError("avatar:upload", e);
   }
 }

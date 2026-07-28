@@ -31,6 +31,7 @@ interface SubmissionLogProps {
   cfSubmissions: DayEntry[];
   atcSubmissions: DayEntry[];
   ncSubmissions: DayEntry[];
+  loading?: boolean;
   /** 当前页面用户 slug;视奸对象增删查都挂在它名下 */
   slug: string;
 }
@@ -76,6 +77,7 @@ export default function SubmissionLog({
   cfSubmissions,
   atcSubmissions,
   ncSubmissions,
+  loading = false,
   slug,
 }: SubmissionLogProps) {
   const [filter, setFilter] = useState<"all" | "cf" | "atc" | "nc">("all");
@@ -101,11 +103,8 @@ export default function SubmissionLog({
 
   /* 切人 → 换数据源;切走再切回会重拉(服务端有 5min 缓存,不贵) */
   useEffect(() => {
-    if (person === "self") { setTargetSubs(null); return; }
+    if (person === "self") return;
     let cancelled = false;
-    setTargetLoading(true);
-    setTargetSubs(null);
-    setVisibleDays(14);
     fetch(`/api/watch-targets/submissions?slug=${slug}&targetId=${person}`)
       .then((r) => r.json())
       .then((data) => {
@@ -115,6 +114,13 @@ export default function SubmissionLog({
       .finally(() => { if (!cancelled) setTargetLoading(false); });
     return () => { cancelled = true; };
   }, [person, slug]);
+
+  const selectPerson = (next: "self" | string) => {
+    setPerson(next);
+    setTargetSubs(null);
+    setTargetLoading(next !== "self");
+    setVisibleDays(14);
+  };
 
   const handleAddTarget = async () => {
     const nickname = newTarget.nickname.trim();
@@ -131,7 +137,7 @@ export default function SubmissionLog({
     setWatchTargets((prev) => [...prev, created]);
     setNewTarget({ nickname: "", cfHandle: "", atcHandle: "" });
     setShowAddBox(false);
-    setPerson(created.id);
+    selectPerson(created.id);
   };
 
   const handleDeleteTarget = async (id: string) => {
@@ -141,7 +147,7 @@ export default function SubmissionLog({
       body: JSON.stringify({ slug, id }),
     }).catch(() => {});
     setWatchTargets((prev) => prev.filter((t) => t.id !== id));
-    if (person === id) setPerson("self");
+    if (person === id) selectPerson("self");
   };
 
   /* 数据源:本人用 props,视奸对象用实时拉取结果 */
@@ -218,37 +224,33 @@ export default function SubmissionLog({
   }, [hasMore]);
 
   return (
-    <div className="card p-6">
+    <div className="card p-4 sm:p-6 overflow-hidden">
       {/* ===== 人员行:本人 / 视奸对象们 / + ===== */}
-      <div className="flex items-center gap-2 mb-3 flex-wrap">
-        <button
-          onClick={() => setPerson("self")}
-          className={`px-3 py-1 text-xs rounded-full transition-all ${person === "self" ? "shadow-sm font-medium" : "text-muted-foreground hover:text-foreground"}`}
-          style={person === "self"
-            ? { background: "var(--accent-soft)", color: "var(--accent-text)", border: "1px solid var(--accent)" }
-            : { border: "1px solid var(--card-border)" }}
-        >
-          本人
-        </button>
-        {watchTargets.map((t) => (
+      <div className="flex items-center gap-2 mb-4 min-w-0">
+        <div className="capsule-group flex-1" aria-label="查看对象">
           <button
-            key={t.id}
-            onClick={() => setPerson(t.id)}
-            className={`px-3 py-1 text-xs rounded-full transition-all ${person === t.id ? "shadow-sm font-medium" : "text-muted-foreground hover:text-foreground"}`}
-            style={person === t.id
-              ? { background: "var(--accent-soft)", color: "var(--accent-text)", border: "1px solid var(--accent)" }
-              : { border: "1px dashed var(--card-border)" }}
-            title={[t.cfHandle && `CF: ${t.cfHandle}`, t.atcHandle && `AtC: ${t.atcHandle}`].filter(Boolean).join("  ")}
+          onClick={() => selectPerson("self")}
+            className="capsule"
+            data-active={person === "self"}
           >
-            {t.nickname}
+            本人
           </button>
-        ))}
+          {watchTargets.map((t) => (
+            <button
+              key={t.id}
+            onClick={() => selectPerson(t.id)}
+              className="capsule max-w-[180px]"
+              data-active={person === t.id}
+              title={[t.cfHandle && `CF: ${t.cfHandle}`, t.atcHandle && `AtC: ${t.atcHandle}`].filter(Boolean).join("  ")}
+            >
+              <span className="truncate">{t.nickname}</span>
+            </button>
+          ))}
+        </div>
         <button
           onClick={() => setShowAddBox((v) => !v)}
-          className="ml-auto px-2.5 py-1 text-xs rounded-full text-muted-foreground hover:text-foreground transition-all"
-          style={showAddBox
-            ? { border: "1px solid var(--accent)", background: "var(--accent-soft)", color: "var(--accent-text)" }
-            : { border: "1px dashed var(--card-border)" }}
+          className="capsule shrink-0"
+          data-active={showAddBox}
           title="管理视奸名单"
         >
           管理
@@ -257,7 +259,7 @@ export default function SubmissionLog({
 
       {/* ===== 视奸名单管理:列表(删除)+ 添加表单 ===== */}
       {showAddBox && (
-        <div className="rounded-lg p-4 mb-4 space-y-2 surface" style={{ border: "1px solid var(--card-border)" }}>
+        <div className="rounded-md p-4 mb-4 space-y-2 surface" style={{ border: "1px solid var(--card-border)" }}>
           <div className="text-xs font-medium">视奸名单</div>
           {watchTargets.length === 0 ? (
             <div className="text-xs text-muted-foreground py-1">还没有视奸对象,在下面添加一个</div>
@@ -318,18 +320,14 @@ export default function SubmissionLog({
         </div>
       )}
 
-      <div className="flex items-center justify-between mb-5">
-        <div className="flex gap-1 rounded-lg p-1" style={{ background: "var(--surface-bg)" }}>
+      <div className="capsule-group mb-5" aria-label="平台筛选">
+        <div className="segmented-control">
           {(["all", "cf", "atc", "nc"] as const).map((f) => (
             <button
               key={f}
               onClick={() => setFilter(f)}
-              className={`px-3 py-1 text-xs rounded-md transition-all ${
-                filter === f
-                  ? "shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-              style={filter === f ? { background: "var(--card-bg)", color: "var(--color-foreground)" } : {}}
+              className="capsule"
+              data-active={filter === f}
             >
               {f === "all" ? "全部" : f === "cf" ? "Codeforces" : f === "atc" ? "AtCoder" : "牛客网"}
             </button>
@@ -344,7 +342,7 @@ export default function SubmissionLog({
           return (
             <div key={date}>
               <div className="flex items-center gap-3 mb-3">
-                <div className="w-8 h-8 rounded-full flex items-center justify-center text-xs text-muted-foreground" style={{ background: "var(--surface-bg)" }}>
+                <div className="w-8 h-8 rounded-md flex items-center justify-center text-xs text-muted-foreground" style={{ background: "var(--surface-bg)" }}>
                   {dayNum}
                 </div>
                 <span className="text-sm text-muted-foreground">{label}</span>
@@ -353,7 +351,7 @@ export default function SubmissionLog({
                 </span>
               </div>
 
-              <div className="ml-11 space-y-2">
+              <div className="sm:ml-11 space-y-2">
                 {subs.map((sub, idx) => {
                   const platColor =
                     sub.platform === "CF" ? "#6366f1" : sub.platform === "AtC" ? "#10b981" : "#f59e0b";
@@ -366,7 +364,7 @@ export default function SubmissionLog({
                       href={sub.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="block p-3 rounded-lg hover:border-transparent transition-all group surface"
+                      className="block p-3 rounded-md hover:border-[var(--accent)] transition-colors group surface"
                     >
                       <div className="flex items-center gap-3 flex-wrap">
                         <span
@@ -376,7 +374,7 @@ export default function SubmissionLog({
                           {sub.platform}
                         </span>
 
-                        <span className="text-sm font-medium transition-colors truncate max-w-[300px]" style={{ color: "var(--color-foreground)" }}>
+                        <span className="text-sm font-medium transition-colors truncate min-w-0 max-w-full sm:max-w-[300px]" style={{ color: "var(--color-foreground)" }}>
                           {sub.id} {sub.name}
                         </span>
 
@@ -403,8 +401,11 @@ export default function SubmissionLog({
 
         {visibleGrouped.length === 0 && (
           <div className="text-center text-muted-foreground py-8 text-sm">
-            {targetLoading ? (
-              <span className="inline-block w-4 h-4 border-2 rounded-full animate-spin align-middle" style={{ borderColor: "var(--accent-soft)", borderTopColor: "var(--accent)" }} />
+            {targetLoading || (person === "self" && loading) ? (
+              <span className="inline-flex items-center gap-2">
+                <span className="inline-block w-4 h-4 border-2 rounded-full animate-spin align-middle" style={{ borderColor: "var(--accent-soft)", borderTopColor: "var(--accent)" }} />
+                正在加载提交记录
+              </span>
             ) : (
               "暂无做题记录"
             )}

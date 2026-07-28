@@ -16,6 +16,7 @@ import type { HeatmapProblem } from "@/components/Heatmap";
 import type { CFContestHistoryEntry } from "@/lib/cf-api";
 import type { AtCContestHistoryEntry } from "@/lib/atc-api";
 import type { NCContestHistoryEntry } from "@/lib/nc-api";
+import { formatAtCRank } from "@/lib/atc-rank";
 
 interface RatingData {
   handle: string;
@@ -157,7 +158,7 @@ function makeDot(
   urlKey?: "cfContestUrl" | "atcContestUrl",
   r = 2,
 ) {
-  return (props: { cx?: number; cy?: number; payload?: ChartPoint }) => {
+  function RatingDot(props: { cx?: number; cy?: number; payload?: ChartPoint }) {
     const { cx, cy, payload } = props;
     if (!payload || !payload[changedKey] || cx == null || cy == null) return null;
     const url = urlKey ? payload[urlKey] : undefined;
@@ -175,7 +176,9 @@ function makeDot(
         <title>{url ? "点击查看比赛" : payload.date}</title>
       </circle>
     );
-  };
+  }
+  RatingDot.displayName = `RatingDot(${changedKey})`;
+  return RatingDot;
 }
 /* 每个段位的下边界都是一个 tick,颜色取该段位色 */
 const CF_TICKS = CF_BANDS.map(b => b.lo);
@@ -310,6 +313,34 @@ export default function RatingCard({ cf, atc, nc, cfContestHistory, atcContestHi
       ncContestMap[date] = { rating: h.newRating, old: h.oldRating };
     }
 
+    if (!cfContestHistory.length) {
+      let previous = 0;
+      for (const h of cf.history) {
+        const date = norm(h.date);
+        allDates.add(date);
+        cfContestMap[date] = { rating: h.rating, contest: "", url: "", rank: 0, old: previous || h.rating };
+        previous = h.rating;
+      }
+    }
+    if (!atcContestHistory.length) {
+      let previous = 0;
+      for (const h of atc.history) {
+        const date = norm(h.date);
+        allDates.add(date);
+        atcContestMap[date] = { rating: h.rating, contest: "", url: "", old: previous || h.rating };
+        previous = h.rating;
+      }
+    }
+    if (!ncContestHistory.length) {
+      let previous = 0;
+      for (const h of nc.history) {
+        const date = norm(h.date);
+        allDates.add(date);
+        ncContestMap[date] = { rating: h.rating, old: previous || h.rating };
+        previous = h.rating;
+      }
+    }
+
     const sortedDates = [...allDates].sort();
     if (sortedDates.length === 0) return [];
 
@@ -336,7 +367,7 @@ export default function RatingCard({ cf, atc, nc, cfContestHistory, atcContestHi
     }
 
     return result;
-  }, [cfContestHistory, atcContestHistory, ncContestHistory]);
+  }, [cf, atc, nc, cfContestHistory, atcContestHistory, ncContestHistory]);
 
   /* ---- X 轴:CF 式连续时间轴,刻度落在月份边界(时间戳),横向距离与真实时间成正比 ---- */
   const { timeTicks, isYearly, xDomain } = useMemo(() => {
@@ -398,7 +429,13 @@ export default function RatingCard({ cf, atc, nc, cfContestHistory, atcContestHi
 
   /* 图表整体 memo:tooltip 状态变化时不重新协调几百个 SVG 节点,消除 hover 卡顿 */
   const chartEl = useMemo(() => (
-    <ResponsiveContainer width="100%" height="100%">
+    <ResponsiveContainer
+      width="100%"
+      height="100%"
+      minWidth={0}
+      minHeight={0}
+      initialDimension={{ width: 560, height: 320 }}
+    >
       <AreaChart
         data={chartData}
         margin={{ top: 12, right: 8, left: 8, bottom: 4 }}
@@ -481,15 +518,15 @@ export default function RatingCard({ cf, atc, nc, cfContestHistory, atcContestHi
   ), [chartData, domainMax, timeTicks, isYearly, xDomain, handleChartMove, scheduleTipHide]);
 
   return (
-    <div className="card p-5 relative overflow-hidden">
+    <div className="card p-4 sm:p-5 relative overflow-hidden">
       <div className="relative z-10">
         {/* ---- 三个平台卡片并排 ---- */}
-        <div className="grid grid-cols-3 gap-3 mb-5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3 mb-5">
           {/* Codeforces */}
-          <div className="surface p-4">
+          <div className="surface p-3 sm:p-4 min-w-0">
             <div className="flex items-center gap-2 mb-1">
               <span className="text-xs font-semibold text-[#6366f1] tracking-wide">CF</span>
-              <span className="text-[11px] text-muted-foreground font-mono">@{cf.handle}</span>
+              <span className="text-[11px] text-muted-foreground font-mono truncate" title={cf.handle}>@{cf.handle || "未连接"}</span>
             </div>
             <div className="flex items-baseline gap-2 mb-0.5">
               <span className="text-2xl font-bold tabular-nums" style={{ color: cfHex, fontFamily: "'JetBrains Mono', monospace" }}>
@@ -503,16 +540,16 @@ export default function RatingCard({ cf, atc, nc, cfContestHistory, atcContestHi
           </div>
 
           {/* AtCoder */}
-          <div className="surface p-4">
+          <div className="surface p-3 sm:p-4 min-w-0">
             <div className="flex items-center gap-2 mb-1">
               <span className="text-xs font-semibold text-[#10b981] tracking-wide">AtC</span>
-              <span className="text-[11px] text-muted-foreground font-mono">@{atc.handle}</span>
+              <span className="text-[11px] text-muted-foreground font-mono truncate" title={atc.handle}>@{atc.handle || "未连接"}</span>
             </div>
             <div className="flex items-baseline gap-2 mb-0.5">
               <span className="text-2xl font-bold tabular-nums" style={{ color: atcHex, fontFamily: "'JetBrains Mono', monospace" }}>
                 {atc.rating}
               </span>
-              <span className="text-xs font-medium" style={{ color: atcHex }}>{atc.rank}</span>
+              <span className="text-[11px] font-medium" style={{ color: atcHex }}>{formatAtCRank(atc.rank)}</span>
             </div>
             <div className="text-[11px] text-muted-foreground">
               max {atc.maxRating}
@@ -520,10 +557,10 @@ export default function RatingCard({ cf, atc, nc, cfContestHistory, atcContestHi
           </div>
 
           {/* 牛客网 */}
-          <div className="surface p-4">
+          <div className="surface p-3 sm:p-4 min-w-0">
             <div className="flex items-center gap-2 mb-1">
               <span className="text-xs font-semibold text-[#f59e0b] tracking-wide">NC</span>
-              <span className="text-[11px] text-muted-foreground font-mono">@{nc.handle}</span>
+              <span className="text-[11px] text-muted-foreground font-mono truncate" title={nc.handle}>@{nc.handle || "未连接"}</span>
             </div>
             <div className="flex items-baseline gap-2 mb-0.5">
               <span className="text-2xl font-bold tabular-nums" style={{ color: ncHex, fontFamily: "'JetBrains Mono', monospace" }}>
@@ -538,8 +575,8 @@ export default function RatingCard({ cf, atc, nc, cfContestHistory, atcContestHi
         </div>
 
         {/* ---- 合并曲线图 ---- */}
-        <div className="mb-5">
-          <div className="flex items-center gap-4 mb-2">
+        <div className="mb-5 overflow-x-auto scrollbar-hide">
+          <div className="capsule-row gap-4 mb-2">
             <span className="text-xs text-muted-foreground flex items-center gap-1.5">
               <span className="w-2.5 h-0.5 rounded-full bg-[#6366f1] inline-block" />
               Codeforces
@@ -553,7 +590,7 @@ export default function RatingCard({ cf, atc, nc, cfContestHistory, atcContestHi
               牛客网
             </span>
           </div>
-          <div className="h-80 relative" ref={chartWrapRef}>
+          <div className="h-64 sm:h-80 min-w-[560px] relative" ref={chartWrapRef}>
           {chartEl}
           {/* 自管理悬浮层:跟随数据点定位,延迟隐藏,鼠标可移入点击比赛链接 */}
           {tip && (

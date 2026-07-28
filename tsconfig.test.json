@@ -1,0 +1,22 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "incremental": false,
+    "outDir": ".test-dist",
+    "rootDir": "src/lib",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "declaration": false,
+    "sourceMap": false
+  },
+  "include": [
+    "src/lib/bounded-cache.ts",
+    "src/lib/content-length.ts",
+    "src/lib/date-time.ts",
+    "src/lib/database-retry.ts",
+    "src/lib/atc-rank.ts",
+    "src/lib/contest-registration.ts"
+  ],
+  "exclude": ["node_modules"]
+}

@@ -23,15 +23,26 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // 内联脚本:在 React hydrate 前同步读 localStorage,决定是否给 <html> 加 .dark
-  // 这是避免「浅色 → 深色」闪烁的标准做法(next-themes、Vercel 等都是这套)
+  // 水合前直接应用白天/黑夜主题。旧 system 值只迁移一次，之后保持用户点击的明确选择。
   const noFlashScript = `
     (function() {
+      var root = document.documentElement;
+      var theme = 'light';
       try {
-        var m = localStorage.getItem('cp-blog-theme') || 'system';
-        var isDark = m === 'dark' || (m === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        if (isDark) document.documentElement.classList.add('dark');
-      } catch (e) {}
+        var saved = localStorage.getItem('cp-blog-theme');
+        theme = saved === 'light' || saved === 'dark'
+          ? saved
+          : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        localStorage.setItem('cp-blog-theme', theme);
+        localStorage.removeItem('cp-blog-bg');
+        localStorage.removeItem('cp-blog-background');
+      } catch (e) {
+        theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      root.dataset.themeMode = theme;
+      root.dataset.theme = theme;
+      root.classList.toggle('dark', theme === 'dark');
+      root.style.colorScheme = theme;
     })();
   `;
 
@@ -67,9 +78,10 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: noFlashScript }} />
         <script dangerouslySetInnerHTML={{ __html: bfReloadScript }} />
       </head>
-      <body className="min-h-full text-foreground" style={{ fontFamily: "'DM Sans', sans-serif" }}>
+      <body className="min-h-full text-foreground">
         <BackgroundProvider />
-        <main className="relative z-10">{children}</main>
+        <div className="app-noise" aria-hidden />
+        <main className="relative z-10 min-h-[100dvh]">{children}</main>
       </body>
     </html>
   );

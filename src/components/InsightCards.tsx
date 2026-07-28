@@ -286,9 +286,9 @@ export default function InsightCards({ subs }: Props) {
   const tagsTotal = topTags.reduce((s, t) => s + t.count, 0);
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 mt-4 sm:mt-6">
       {/* Streak */}
-      <div className="card p-5">
+      <div className="card p-4 sm:p-5">
         <div className="text-xs text-muted-foreground mb-3">打卡指标</div>
         <div className="grid grid-cols-2 gap-3">
           <StreakStat label="当前连续" value={streak.current} unit="天" accent="#f59e0b" />
@@ -299,7 +299,7 @@ export default function InsightCards({ subs }: Props) {
       </div>
 
       {/* Top Tags 圆环 */}
-      <div className="card p-5">
+      <div className="card p-4 sm:p-5">
         <div className="text-xs text-muted-foreground mb-3">算法标签分布</div>
         <div className="flex items-center gap-4">
           <Donut data={topTags} total={tagsTotal} />
@@ -322,7 +322,7 @@ export default function InsightCards({ subs }: Props) {
       </div>
 
       {/* 难度分布(CF Practice 样式:100 分一桶,桶色随段位,Attempted 粉色叠顶) */}
-      <div className="card p-5 md:col-span-2">
+      <div className="card p-4 sm:p-5 md:col-span-2 overflow-x-auto scrollbar-hide">
         <div className="flex items-center justify-between mb-3">
           <div className="text-xs text-muted-foreground">题目难度分布</div>
           <div className="flex gap-3 text-[10px] text-muted-foreground">
@@ -336,8 +336,14 @@ export default function InsightCards({ subs }: Props) {
             </span>
           </div>
         </div>
-        <div className="h-52">
-          <ResponsiveContainer width="100%" height="100%">
+        <div className="h-52 min-w-[540px]">
+          <ResponsiveContainer
+            width="100%"
+            height="100%"
+            minWidth={0}
+            minHeight={0}
+            initialDimension={{ width: 540, height: 208 }}
+          >
             <BarChart data={difficulty} margin={{ top: 8, right: 8, left: -20, bottom: 0 }} barCategoryGap="12%">
               <CartesianGrid strokeDasharray="3 3" stroke="var(--surface-border)" />
               <XAxis

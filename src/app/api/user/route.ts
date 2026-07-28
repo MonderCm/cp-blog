@@ -1,10 +1,17 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { refreshUserRating } from "@/lib/refresh-user";
-import { fetchCFContestHistory } from "@/lib/cf-api";
-import { fetchAtCContestHistory } from "@/lib/atc-api";
-import { fetchNCContestHistory } from "@/lib/nc-api";
-import { isValidSlug } from "@/lib/profile";
+import { getUserBySlug, isValidSlug } from "@/lib/profile";
+import { getVisitorSlug } from "@/lib/visitor";
+import { internalError } from "@/lib/api";
+import { takeRateLimit } from "@/lib/rate-limit";
+import { isOfflineDevelopment } from "@/lib/runtime";
+import { BoundedCache } from "@/lib/bounded-cache";
+import { fetchCFRating } from "@/lib/cf-api";
+import { fetchAtCRating } from "@/lib/atc-api";
+import { fetchNCRating } from "@/lib/nc-api";
+import { cleanHandle } from "@/lib/validation";
+import { withDatabaseAvailabilityGuard } from "@/lib/database-availability";
 
 /**
  * GET /api/user?slug=xxx
@@ -16,8 +23,9 @@ import { isValidSlug } from "@/lib/profile";
 const CACHE_TTL = 4 * 60 * 60 * 1000;       // 4h: DB 数据被认为"新鲜"
 const MEMORY_CACHE_TTL = 60 * 1000;          // 1min: 进程内 micro-cache
 
-interface CacheEntry { body: object; timestamp: number; }
-const memoryCache = new Map<string, CacheEntry>();
+export const maxDuration = 60;
+
+const memoryCache = new BoundedCache<string, object>(500, MEMORY_CACHE_TTL);
 const refreshing = new Set<string>();
 
 interface RatingPointRow { platform: string; date: string; rating: number; }
@@ -27,8 +35,19 @@ interface UserRow {
   cfRating: number; cfRank: string; cfMaxRating: number; cfMaxRank: string;
   atcRating: number; atcRank: string; atcMaxRating: number; atcMaxRank: string;
   ncRating: number; ncRank: string; ncMaxRating: number; ncMaxRank: string;
+  ratingRefreshedAt: Date | null;
   ratingPoints: RatingPointRow[];
 }
+
+const USER_SELECT = {
+  id: true,
+  cfHandle: true, atcHandle: true, ncHandle: true,
+  cfRating: true, cfRank: true, cfMaxRating: true, cfMaxRank: true,
+  atcRating: true, atcRank: true, atcMaxRating: true, atcMaxRank: true,
+  ncRating: true, ncRank: true, ncMaxRating: true, ncMaxRank: true,
+  ratingRefreshedAt: true,
+  ratingPoints: { select: { platform: true, date: true, rating: true } },
+} as const;
 
 function shapeBody(user: UserRow, cached: boolean) {
   const points = user.ratingPoints || [];
@@ -61,70 +80,106 @@ export async function GET(request: NextRequest) {
   if (!slug || !isValidSlug(slug)) {
     return NextResponse.json({ error: "slug required" }, { status: 400 });
   }
+  if (isOfflineDevelopment()) {
+    const profile = await getUserBySlug(slug);
+    const empty = (handle = "") => ({ handle, rating: 0, rank: "unrated", maxRating: 0, maxRank: "unrated", history: [] });
+    return NextResponse.json({
+      cf: empty(profile?.cfHandle),
+      atc: empty(profile?.atcHandle),
+      nc: empty(profile?.ncHandle),
+      cached: true,
+      refreshing: false,
+      offline: true,
+    });
+  }
+  if (forceRefresh && (await getVisitorSlug()) !== slug) {
+    return NextResponse.json({ error: "只能刷新自己的空间" }, { status: 403 });
+  }
+  if (forceRefresh && !takeRateLimit(`rating-force:${slug}`, 6, 60 * 60 * 1000)) {
+    return NextResponse.json({ error: "刷新过于频繁" }, { status: 429 });
+  }
 
   const cacheKey = `user:${slug}`;
+  if (forceRefresh) memoryCache.delete(cacheKey);
   const cached = memoryCache.get(cacheKey);
-  if (!forceRefresh && cached && Date.now() - cached.timestamp < MEMORY_CACHE_TTL) {
-    return NextResponse.json(cached.body);
+  if (!forceRefresh && cached) {
+    return NextResponse.json(cached);
+  }
+
+  const queryHandles = {
+    cf: cleanHandle(searchParams.get("cfHandle")) ?? "",
+    atc: cleanHandle(searchParams.get("atcHandle")) ?? "",
+    nc: cleanHandle(searchParams.get("ncHandle")) ?? "",
+  };
+  const degradedKey = `rating-degraded:${slug}:${queryHandles.cf}:${queryHandles.atc}:${queryHandles.nc}`;
+  const degradedCached = memoryCache.get(degradedKey);
+  if (!forceRefresh && degradedCached) return NextResponse.json(degradedCached);
+
+  // 本地开发页面已经携带经过服务端校验的 handle；远程 DB 失联时直接回源，避免每次先等连接超时。
+  if (process.env.NODE_ENV === "development" && (queryHandles.cf || queryHandles.atc || queryHandles.nc)) {
+    const [cf, atc, nc] = await Promise.all([
+      fetchCFRating(queryHandles.cf),
+      fetchAtCRating(queryHandles.atc),
+      fetchNCRating(queryHandles.nc),
+    ]);
+    const degraded = { cf, atc, nc, cached: false, refreshing: false, degraded: true };
+    memoryCache.set(degradedKey, degraded);
+    return NextResponse.json(degraded);
   }
 
   try {
-    const user = await prisma.user.findUnique({
+    const user = await withDatabaseAvailabilityGuard(() => prisma.user.findUnique({
       where: { slug },
-      include: { ratingPoints: true },
-    });
+      select: USER_SELECT,
+    }));
 
     if (!user) {
       return NextResponse.json({ error: "user not found" }, { status: 404 });
     }
 
     const now = Date.now();
-    const everPopulated = user.cfRating > 0 || user.atcRating > 0 || user.ncRating > 0;
-    const isFresh = forceRefresh ? false : everPopulated && (now - user.updatedAt.getTime()) < CACHE_TTL;
-
-    // 首次填充 或 force refresh → 同步等待刷新完再返回真数据
-    if (!isFresh && (!everPopulated || forceRefresh)) {
-      try {
-        await refreshUserRating(user.id, user.cfHandle, user.atcHandle, user.ncHandle, { force: true });
-        const fresh = await prisma.user.findUnique({
-          where: { id: user.id },
-          include: { ratingPoints: true },
-        });
-        if (fresh) {
-          const freshBody = shapeBody(fresh, false);
-          const [cfContestHistory, atcContestHistory, ncContestHistory] = await Promise.all([
-            fetchCFContestHistory(user.cfHandle),
-            fetchAtCContestHistory(user.atcHandle),
-            fetchNCContestHistory(user.ncHandle),
-          ]);
-          const fullBody = { ...freshBody, cfContestHistory, atcContestHistory, ncContestHistory };
-          memoryCache.set(cacheKey, { body: fullBody, timestamp: Date.now() });
-          return NextResponse.json(fullBody);
-        }
-      } catch (e) {
-        console.warn(`[user:${slug}] sync populate/refresh failed:`, e);
-      }
-    }
+    const isFresh = forceRefresh
+      ? false
+      : user.ratingRefreshedAt !== null && (now - user.ratingRefreshedAt.getTime()) < CACHE_TTL;
 
     const body = shapeBody(user, isFresh);
-    const [cfContestHistory, atcContestHistory, ncContestHistory] = await Promise.all([
-      fetchCFContestHistory(user.cfHandle),
-      fetchAtCContestHistory(user.atcHandle),
-      fetchNCContestHistory(user.ncHandle),
-    ]);
-    const fullBody = { ...body, cfContestHistory, atcContestHistory, ncContestHistory };
-    if (!forceRefresh) memoryCache.set(cacheKey, { body: fullBody, timestamp: Date.now() });
-
-    // 过期且未在刷新 → 后台拉新(不阻塞 UI)
-    if (!isFresh && !refreshing.has(slug)) {
+    const shouldRefresh = forceRefresh || (
+      !isFresh && takeRateLimit(`rating-auto:${slug}`, 1, CACHE_TTL)
+    );
+    if (shouldRefresh && !refreshing.has(slug)) {
       refreshing.add(slug);
-      refreshUserInBackground(slug, user.id, user.cfHandle, user.atcHandle, user.ncHandle, forceRefresh)
-        .catch(() => {});
+      after(() => refreshUserInBackground(
+        slug,
+        user.id,
+        user.cfHandle,
+        user.atcHandle,
+        user.ncHandle,
+      ));
     }
 
-    return NextResponse.json(fullBody);
+    const responseBody = { ...body, refreshing: refreshing.has(slug) };
+    if (!forceRefresh) memoryCache.set(cacheKey, responseBody);
+    return NextResponse.json(responseBody);
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    console.warn(`[user:${slug}] database unavailable:`, e);
+    const cfHandle = queryHandles.cf;
+    const atcHandle = queryHandles.atc;
+    const ncHandle = queryHandles.nc;
+    if (cfHandle || atcHandle || ncHandle) {
+      const fallbackCached = memoryCache.get(degradedKey);
+      if (fallbackCached) return NextResponse.json(fallbackCached);
+      if (takeRateLimit(`rating-live:${slug}`, 12, 60 * 60 * 1000)) {
+        const [cf, atc, nc] = await Promise.all([
+          fetchCFRating(cfHandle),
+          fetchAtCRating(atcHandle),
+          fetchNCRating(ncHandle),
+        ]);
+        const degraded = { cf, atc, nc, cached: false, refreshing: false, degraded: true };
+        memoryCache.set(degradedKey, degraded);
+        return NextResponse.json(degraded);
+      }
+    }
+    return internalError(`user:${slug}`, e);
   }
 }
 
@@ -134,10 +189,9 @@ async function refreshUserInBackground(
   cfHandle: string,
   atcHandle: string,
   ncHandle: string,
-  force: boolean,
 ) {
   try {
-    await refreshUserRating(userId, cfHandle, atcHandle, ncHandle, { force });
+    await refreshUserRating(userId, cfHandle, atcHandle, ncHandle);
     memoryCache.delete(`user:${slug}`);
   } catch (e) {
     console.warn(`[user:${slug}] background refresh failed:`, e);

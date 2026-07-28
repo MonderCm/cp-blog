@@ -6,128 +6,190 @@ export type Section = "home" | "submissions" | "contests";
 
 interface Props {
   name: string;
-
+  avatar: string;
+  signature: string;
   cfHandle: string;
   atcHandle: string;
   ncHandle: string;
-  onEnterSection: (s: Section) => void;
-  onOpenSettings: () => void;
+  onEnterSection: (section: Section) => void;
+  onOpenSettings?: () => void;
 }
 
-/**
- * 进站首屏(明日方舟主界面式):只有人物与功能入口,不展示任何数据。
- * 左侧人物桌宠面板,右侧斜切功能宫格,点击宫格跳转到对应数据页。
- * 人物面板是未来立绘/Live2D 的占位——替换 PetPanel 内部渲染即可,交互框架保留。
- */
+const SECTION_ITEMS: Array<{
+  id: Section;
+  index: string;
+  title: string;
+  description: string;
+  meta: string;
+  icon: "overview" | "submissions" | "contests";
+  featured?: boolean;
+}> = [
+  { id: "home", index: "01", title: "训练总览", description: "把 Rating 走势、刷题热力图与阶段洞察放在同一个视图中。", meta: "OVERVIEW", icon: "overview", featured: true },
+  { id: "submissions", index: "02", title: "提交记录", description: "按成员、平台和日期回顾提交。", meta: "SUBMISSIONS", icon: "submissions" },
+  { id: "contests", index: "03", title: "比赛日程", description: "查看近期赛程与报名状态。", meta: "CONTESTS", icon: "contests" },
+];
+
 export default function HomeHero({
-  name, cfHandle, atcHandle, ncHandle,
-  onEnterSection, onOpenSettings,
+  name,
+  avatar,
+  signature,
+  cfHandle,
+  atcHandle,
+  ncHandle,
+  onEnterSection,
+  onOpenSettings,
 }: Props) {
+  const profiles = [
+    { platform: "Codeforces", short: "CF", handle: cfHandle, tone: "cf", href: cfHandle ? `https://codeforces.com/profile/${cfHandle}` : undefined },
+    { platform: "AtCoder", short: "AtC", handle: atcHandle, tone: "atc", href: atcHandle ? `https://atcoder.jp/users/${atcHandle}` : undefined },
+    { platform: "牛客网", short: "NC", handle: ncHandle, tone: "nc", href: ncHandle ? `https://ac.nowcoder.com/acm/contest/profile/${ncHandle}/` : undefined },
+  ];
+  const connectedCount = profiles.filter((item) => item.handle).length;
+
   return (
-    <div className="relative w-full select-none">
-      <div className="max-w-6xl mx-auto px-6 pt-5 pb-4">
-        {/* 顶栏:齿轮+用户名(点击改资料)| 三平台直达 | 主题切换 */}
-        <div className="flex items-center justify-between mb-5">
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onOpenSettings}
-              className="group flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-colors hover:text-foreground"
-              style={{ background: "var(--surface-bg)", border: "1px solid var(--surface-border)" }}
-              title="修改个人信息"
-            >
-              <GearIcon className="w-4 h-4 text-foreground/50 group-hover:text-foreground/90 group-hover:rotate-45 transition-all duration-300" />
-              <span>{name}</span>
+    <div className="app-shell min-h-[100dvh]">
+      <header className="workspace-bar">
+        <a className="brand-lockup" href="#top" aria-label="CP Workspace 首页">
+          <span className="workspace-mark" aria-hidden>CP</span>
+          <span className="brand-copy">
+            <strong>CP Workspace</strong>
+            <small>Competitive programming</small>
+          </span>
+        </a>
+
+        <div className="header-actions">
+          <span className="sync-pill"><span className="status-dot" />数据在线</span>
+          {onOpenSettings && (
+            <button className="icon-button" onClick={onOpenSettings} title="个人设置" aria-label="个人设置">
+              <GearIcon />
             </button>
-            <QuickLink label="CF" href={cfHandle ? `https://codeforces.com/profile/${cfHandle}` : undefined} />
-            <QuickLink label="AC" href={atcHandle ? `https://atcoder.jp/users/${atcHandle}` : undefined} />
-            <QuickLink label="NC" href={ncHandle ? `https://ac.nowcoder.com/acm/contest/profile/${ncHandle}/` : undefined} />
-          </div>
+          )}
           <ThemeToggle />
         </div>
+      </header>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] gap-8 items-stretch">
-          {/* ---- 左:待规划功能区(原角色面板已移除,人物改为全局桌宠) ---- */}
-          <div
-            className="w-full aspect-[4/5] max-h-[440px] rounded-2xl border border-dashed flex items-center justify-center text-xs text-muted-foreground/60"
-            style={{ borderColor: "var(--surface-border)" }}
-          >
-            待规划区域
+      <main className="workspace-main" id="top">
+        <section className="command-hero">
+          <div className="hero-copy">
+            <div className="eyebrow-row">
+              <span className="section-kicker">PERSONAL TRAINING SYSTEM</span>
+              <span className="hero-version">2026 / LIVE</span>
+            </div>
+            <h1 className="workspace-title">
+              让每一次训练，<br />
+              <span>都留下可见的进步。</span>
+            </h1>
+            <p className="workspace-signature">
+              {signature || "把分散在各个平台的数据整理成清晰、连续、可复盘的个人训练档案。"}
+            </p>
+
+            <div className="athlete-summary">
+              <div className="athlete-identity">
+                <div className="profile-avatar">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={avatar} alt={`${name}的头像`} />
+                </div>
+                <div className="profile-identity">
+                  <span className="section-kicker">CURRENT ATHLETE</span>
+                  <h2>{name}</h2>
+                  <p>{connectedCount === 3 ? "三个平台均已连接" : `已连接 ${connectedCount} / 3 个竞赛平台`}</p>
+                </div>
+              </div>
+
+              <div className="profile-chip-row" aria-label="已连接竞赛平台">
+                {profiles.map((item) => <ProfileChip key={item.short} {...item} />)}
+              </div>
+            </div>
           </div>
 
-          {/* ---- 右:斜切功能宫格,与左侧等高、垂直均分 ---- */}
-          <div className="flex flex-col gap-3 max-h-[440px]">
-            <div
-              className="hero-tile flex items-center px-6 py-3"
-              style={{ clipPath: "polygon(2.5% 0, 100% 0, 97.5% 100%, 0 100%)", background: "var(--surface-bg)", border: "1px solid var(--surface-border)" }}
-            >
-              <span className="text-[10px] tracking-[0.15em] mr-3" style={{ color: "var(--accent-text)" }}>NOTICE</span>
-              <span className="text-sm text-foreground/80 truncate">欢迎来到 {name} 的刷题主页</span>
+          <div className="workspace-deck" aria-labelledby="workspace-heading">
+            <div className="deck-heading">
+              <div>
+                <span className="section-kicker">WORKSPACE</span>
+                <h2 id="workspace-heading">从一个视图开始</h2>
+              </div>
+              <span className="deck-count">03 VIEWS</span>
             </div>
 
-            <div className="flex-1 grid grid-cols-2 gap-3">
-              <NavTile en="HOME" zh="首页" desc="Rating / 热力图 / 统计" onClick={() => onEnterSection("home")} />
-              <NavTile en="CONTESTS" zh="比赛" desc="三平台近期赛程" onClick={() => onEnterSection("contests")} />
+            <div className="workspace-nav">
+              {SECTION_ITEMS.map((item) => (
+                <button
+                  key={item.id}
+                  className="workspace-nav-item"
+                  data-featured={item.featured || undefined}
+                  onClick={() => onEnterSection(item.id)}
+                >
+                  <span className="nav-topline">
+                    <span className="nav-icon"><SectionIcon kind={item.icon} /></span>
+                    <span className="nav-index">{item.index}</span>
+                  </span>
+                  <span className="nav-body">
+                    <span className="nav-meta">{item.meta}</span>
+                    <span className="nav-title">{item.title}</span>
+                    <span className="nav-description">{item.description}</span>
+                  </span>
+                  <span className="nav-action">进入模块 <ArrowIcon /></span>
+                </button>
+              ))}
             </div>
-            <div className="flex-1 grid grid-cols-2 gap-3">
-              <NavTile en="LOG" zh="学习记录" desc="每日提交明细" onClick={() => onEnterSection("submissions")} />
-              <NavTile en="STEAM" zh="敬请期待" desc="尚未接入" disabled />
+
+            <div className="deck-status">
+              <span><span className="status-dot" />平台数据按需同步</span>
+              <span>选择视图后再加载数据</span>
             </div>
           </div>
-        </div>
-      </div>
+        </section>
+
+        <footer className="workspace-footer">
+          <span>CP Workspace</span>
+          <span>Designed for deliberate practice</span>
+        </footer>
+      </main>
     </div>
   );
 }
 
-function GearIcon({ className }: { className?: string }) {
+function ProfileChip({ platform, short, handle, tone, href }: { platform: string; short: string; handle: string; tone: string; href?: string }) {
+  const content = (
+    <>
+      <span className={`platform-dot platform-${tone}`} />
+      <strong>{short}</strong>
+      <span>{handle ? `@${handle}` : "未连接"}</span>
+    </>
+  );
+
+  return href ? (
+    <a className="profile-chip" href={href} target="_blank" rel="noopener noreferrer" title={`${platform}: ${handle}`}>
+      {content}
+    </a>
+  ) : <span className="profile-chip is-muted">{content}</span>;
+}
+
+function GearIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={className}>
-      <circle cx="12" cy="12" r="3.2" />
-      <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.08A1.7 1.7 0 0 0 10.1 3.6V3.5a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56h.08a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.28Z" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34A1.7 1.7 0 0 0 10.1 3.6V3.5a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87 1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09A1.7 1.7 0 0 0 19.4 15Z" />
     </svg>
   );
 }
 
-function QuickLink({ label, href }: { label: string; href?: string }) {
-  if (!href) return null;
+function ArrowIcon() {
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="w-8 h-8 rounded-lg flex items-center justify-center text-[10px] font-semibold text-foreground/70 hover:text-foreground transition-colors"
-      style={{ background: "var(--surface-bg)", border: "1px solid var(--surface-border)" }}
-      title={`${label} 主页`}
-    >
-      {label}
-    </a>
+    <svg className="arrow-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+      <path d="M4 10h11M11 6l4 4-4 4" />
+    </svg>
   );
 }
 
-function NavTile({ en, zh, desc, disabled, onClick }: {
-  en: string; zh: string; desc?: string; disabled?: boolean; onClick?: () => void;
-}) {
+function SectionIcon({ kind }: { kind: "overview" | "submissions" | "contests" }) {
+  if (kind === "overview") return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden><path d="M4 19V9M10 19V5M16 19v-7M22 19H2" /></svg>
+  );
+  if (kind === "submissions") return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden><path d="M8 5h12M8 12h12M8 19h12" /><circle cx="3.5" cy="5" r="1" fill="currentColor" /><circle cx="3.5" cy="12" r="1" fill="currentColor" /><circle cx="3.5" cy="19" r="1" fill="currentColor" /></svg>
+  );
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      className="hero-tile group relative h-full min-h-[110px] px-6 py-5 text-right transition-all duration-200 flex flex-col justify-end items-end"
-      style={{
-        clipPath: "polygon(7% 0, 100% 0, 100% 100%, 0% 100%)",
-        background: "var(--surface-bg)",
-        border: "1px solid var(--surface-border)",
-        opacity: disabled ? 0.45 : 1,
-        cursor: disabled ? "default" : "pointer",
-      }}
-    >
-      {/* 右上角强调角标 */}
-      <span
-        className="absolute top-0 right-0 w-10 h-[3px] transition-all duration-300 group-hover:w-16"
-        style={{ background: disabled ? "var(--surface-border)" : "var(--accent)" }}
-      />
-      <span className="block text-[10px] tracking-[0.2em] text-muted-foreground group-hover:text-foreground/60 transition-colors">{en}</span>
-      <span className="block text-lg font-bold text-foreground mt-0.5">{zh}</span>
-      {desc && <span className="block text-[10px] mt-1 text-muted-foreground/70">{desc}</span>}
-    </button>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M8 3v4M16 3v4M3 10h18M8 14h3M13 14h3M8 18h3" /></svg>
   );
 }

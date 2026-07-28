@@ -4,6 +4,7 @@ import { fetchCFContests } from "@/lib/cf-api";
 import { fetchAtCContests } from "@/lib/atc-api";
 import { fetchNCContests } from "@/lib/nc-api";
 import type { Prisma } from "@prisma/client";
+import { isOfflineDevelopment } from "@/lib/runtime";
 
 const CACHE_TTL = 30 * 60 * 1000; // 30 minutes
 
@@ -31,7 +32,7 @@ export async function GET() {
 
     // 2. Try database cache (persistent)
     let dbContests: { platform: string; name: string; date: string; time: string; duration: string; url: string; updatedAt: Date }[] = [];
-    try {
+    if (!isOfflineDevelopment()) try {
       dbContests = await prisma.contest.findMany({
         orderBy: { date: "asc" },
       });
@@ -41,10 +42,10 @@ export async function GET() {
     const dbCf = dbContests.filter(c => c.platform === "CF");
     const dbAtc = dbContests.filter(c => c.platform === "AtC");
     const dbNc = dbContests.filter(c => c.platform === "NowCoder");
-    const dbLatest = dbContests.length > 0
-      ? Math.max(...dbContests.map(c => new Date(c.updatedAt).getTime()))
+    const dbOldest = dbContests.length > 0
+      ? Math.min(...dbContests.map(c => c.updatedAt.getTime()))
       : 0;
-    const isFreshInDB = (now - dbLatest) < CACHE_TTL;
+    const isFreshInDB = (now - dbOldest) < CACHE_TTL;
 
     const totalDb = dbCf.length + dbAtc.length + dbNc.length;
     if (isFreshInDB && totalDb > 0) {
@@ -75,7 +76,7 @@ export async function GET() {
     memoryCache = result;
 
     // Persist to DB in background
-    if (cfData.length > 0 || atcData.length > 0 || ncData.length > 0) {
+    if (!isOfflineDevelopment() && (cfData.length > 0 || atcData.length > 0 || ncData.length > 0)) {
       persistContests(cfData, atcData, ncData).catch((e) => console.error("[contests] persist error:", e));
     }
 
@@ -85,7 +86,10 @@ export async function GET() {
     if (memoryCache) {
       return NextResponse.json(memoryCache);
     }
-    return NextResponse.json({ cf: [], atc: [], nc: [], ts: Date.now() });
+    return NextResponse.json(
+      { error: "比赛数据暂时无法加载，请稍后重试" },
+      { status: 503 },
+    );
   }
 }
 
@@ -104,33 +108,28 @@ function formatContest(
 }
 
 async function persistContests(cfData: ContestEntry[], atcData: ContestEntry[], ncData: ContestEntry[]) {
-  const upserts: Prisma.PrismaPromise<unknown>[] = [];
-  for (const c of cfData) {
-    upserts.push(
-      prisma.contest.upsert({
-        where: { platform_name_date: { platform: "CF", name: c.name, date: c.date } },
-        create: { platform: "CF", name: c.name, date: c.date, time: c.time, duration: c.duration, url: c.url },
-        update: { time: c.time, duration: c.duration, url: c.url },
-      })
-    );
+  const withPlatform = (contest: ContestEntry, platform: string) => ({
+    name: contest.name,
+    date: contest.date,
+    time: contest.time,
+    duration: contest.duration,
+    url: contest.url,
+    platform,
+  });
+  const rows = [
+    ...cfData.map((contest) => withPlatform(contest, "CF")),
+    ...atcData.map((contest) => withPlatform(contest, "AtC")),
+    ...ncData.map((contest) => withPlatform(contest, "NowCoder")),
+  ];
+  const operations: Prisma.PrismaPromise<unknown>[] = rows.map((c) => prisma.contest.upsert({
+    where: { platform_name_date: { platform: c.platform, name: c.name, date: c.date } },
+    create: { platform: c.platform, name: c.name, date: c.date, time: c.time, duration: c.duration, url: c.url },
+    update: { time: c.time, duration: c.duration, url: c.url },
+  }));
+
+  const keep = rows.map((c) => ({ platform: c.platform, name: c.name, date: c.date }));
+  if (keep.length > 0) {
+    operations.push(prisma.contest.deleteMany({ where: { NOT: { OR: keep } } }));
   }
-  for (const c of atcData) {
-    upserts.push(
-      prisma.contest.upsert({
-        where: { platform_name_date: { platform: "AtC", name: c.name, date: c.date } },
-        create: { platform: "AtC", name: c.name, date: c.date, time: c.time, duration: c.duration, url: c.url },
-        update: { time: c.time, duration: c.duration, url: c.url },
-      })
-    );
-  }
-  for (const c of ncData) {
-    upserts.push(
-      prisma.contest.upsert({
-        where: { platform_name_date: { platform: "NowCoder", name: c.name, date: c.date } },
-        create: { platform: "NowCoder", name: c.name, date: c.date, time: c.time, duration: c.duration, url: c.url },
-        update: { time: c.time, duration: c.duration, url: c.url },
-      })
-    );
-  }
-  await Promise.allSettled(upserts);
+  await prisma.$transaction(operations);
 }

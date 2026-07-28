@@ -3,6 +3,11 @@ import { prisma } from "@/lib/prisma";
 import { fetchCFSubmissions } from "@/lib/cf-api";
 import { fetchAtCSubmissions } from "@/lib/atc-api";
 import { isValidSlug } from "@/lib/profile";
+import { internalError } from "@/lib/api";
+import { takeRateLimit } from "@/lib/rate-limit";
+import { isOfflineDevelopment } from "@/lib/runtime";
+import { BoundedCache } from "@/lib/bounded-cache";
+import { groupSubmissions, type SubmissionShapeInput } from "@/lib/submission-shape";
 
 /**
  * GET /api/watch-targets/submissions?slug=xxx&targetId=yyy
@@ -11,35 +16,7 @@ import { isValidSlug } from "@/lib/profile";
  */
 
 const MEMORY_CACHE_TTL = 5 * 60 * 1000;
-interface CacheEntry { body: object; timestamp: number; }
-const memoryCache = new Map<string, CacheEntry>();
-
-interface FlatSub {
-  submitTime: Date; problemId: string; problemName: string; problemUrl: string;
-  tags: string[]; score: number; language: string; verdict: string;
-}
-
-// 与 /api/submissions 的 groupSubmissions 同构(route 文件不能导出额外函数,只能复制)
-function groupSubmissions(subs: FlatSub[]) {
-  const grouped: Record<string, unknown[]> = {};
-  for (const s of subs) {
-    const date = s.submitTime.toISOString().slice(0, 10);
-    if (!grouped[date]) grouped[date] = [];
-    grouped[date].push({
-      id: s.problemId,
-      name: s.problemName,
-      url: s.problemUrl,
-      score: s.score,
-      tags: s.tags,
-      time: s.submitTime.toTimeString().slice(0, 5),
-      language: s.language,
-      verdict: s.verdict,
-    });
-  }
-  return Object.entries(grouped)
-    .map(([date, problems]) => ({ date, problems }))
-    .sort((a, b) => b.date.localeCompare(a.date));
-}
+const memoryCache = new BoundedCache<string, object>(500, MEMORY_CACHE_TTL);
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -48,11 +25,17 @@ export async function GET(request: NextRequest) {
   if (!isValidSlug(slug) || !targetId) {
     return NextResponse.json({ error: "slug and targetId required" }, { status: 400 });
   }
+  if (isOfflineDevelopment()) {
+    return NextResponse.json({ cf: [], atc: [], nc: [], cached: true, offline: true });
+  }
+  if (!takeRateLimit(`watch-subs:${slug}`, 30, 60 * 60 * 1000)) {
+    return NextResponse.json({ error: "请求过于频繁" }, { status: 429 });
+  }
 
   const cacheKey = `watch-subs:${targetId}`;
   const cached = memoryCache.get(cacheKey);
-  if (cached && Date.now() - cached.timestamp < MEMORY_CACHE_TTL) {
-    return NextResponse.json(cached.body);
+  if (cached) {
+    return NextResponse.json(cached);
   }
 
   try {
@@ -68,7 +51,7 @@ export async function GET(request: NextRequest) {
       target.atcHandle ? fetchAtCSubmissions(target.atcHandle) : Promise.resolve([]),
     ]);
 
-    const cfSubs: FlatSub[] = cfRes.status === "fulfilled"
+    const cfSubs: SubmissionShapeInput[] = cfRes.status === "fulfilled"
       ? cfRes.value.map((s) => ({
           submitTime: new Date(s.creationTimeSeconds * 1000),
           problemId: `${s.problem.contestId}${s.problem.index}`,
@@ -81,7 +64,7 @@ export async function GET(request: NextRequest) {
         }))
       : [];
 
-    const atcSubs: FlatSub[] = atcRes.status === "fulfilled"
+    const atcSubs: SubmissionShapeInput[] = atcRes.status === "fulfilled"
       ? atcRes.value.map((s) => ({
           submitTime: new Date(s.submitTime * 1000),
           problemId: s.problemId,
@@ -100,9 +83,9 @@ export async function GET(request: NextRequest) {
       nc: [],
       cached: false,
     };
-    memoryCache.set(cacheKey, { body, timestamp: Date.now() });
+    memoryCache.set(cacheKey, body);
     return NextResponse.json(body);
   } catch (e) {
-    return NextResponse.json({ error: String(e) }, { status: 500 });
+    return internalError(`watch-submissions:${slug}`, e);
   }
 }

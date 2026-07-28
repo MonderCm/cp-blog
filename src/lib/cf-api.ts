@@ -2,6 +2,9 @@
  * Codeforces API 封装
  */
 
+import { formatShanghaiDate, formatShanghaiDateTime } from "@/lib/date-time";
+import { BoundedCache } from "@/lib/bounded-cache";
+
 const CF_API = "https://codeforces.com/api";
 const UA = "Mozilla/5.0 CP-Blog/1.0";
 
@@ -58,6 +61,10 @@ interface CFRatingUpdateRaw {
   ratingUpdateTimeSeconds: number;
 }
 
+const RATING_HISTORY_CACHE_TTL = 60 * 60 * 1000;
+const ratingHistoryCache = new BoundedCache<string, CFRatingUpdateRaw[]>(500, RATING_HISTORY_CACHE_TTL);
+const ratingHistoryRequests = new Map<string, Promise<CFRatingUpdateRaw[]>>();
+
 function emptyRating(handle: string): CFRatingResult {
   return { handle, rating: 0, rank: "unrated", maxRating: 0, maxRank: "unrated", history: [] };
 }
@@ -70,10 +77,41 @@ async function cfFetch(url: string, revalidate: number) {
   });
 }
 
+async function fetchCFRatingUpdates(handle: string): Promise<CFRatingUpdateRaw[]> {
+  if (!handle) return [];
+  const key = handle.toLowerCase();
+  const cached = ratingHistoryCache.get(key);
+  if (cached) return cached;
+
+  const pending = ratingHistoryRequests.get(key);
+  if (pending) return pending;
+
+  const request = (async () => {
+    const resp = await cfFetch(`${CF_API}/user.rating?handle=${encodeURIComponent(handle)}`, 3600);
+    if (!resp.ok) throw new Error(`Codeforces rating history returned ${resp.status}`);
+    const data = await resp.json();
+    if (data.status !== "OK" || !Array.isArray(data.result)) {
+      throw new Error("Codeforces rating history response was invalid");
+    }
+    const value = data.result as CFRatingUpdateRaw[];
+    ratingHistoryCache.set(key, value);
+    return value;
+  })();
+  ratingHistoryRequests.set(key, request);
+  try {
+    return await request;
+  } finally {
+    ratingHistoryRequests.delete(key);
+  }
+}
+
 export async function fetchCFRating(handle: string): Promise<CFRatingResult> {
   if (!handle) return emptyRating(handle);
   try {
-    const resp = await cfFetch(`${CF_API}/user.info?handles=${encodeURIComponent(handle)}`, 3600);
+    const [resp, history] = await Promise.all([
+      cfFetch(`${CF_API}/user.info?handles=${encodeURIComponent(handle)}`, 3600),
+      fetchCFRatingHistory(handle).catch(() => []),
+    ]);
     if (!resp.ok) return emptyRating(handle);
     const data = await resp.json();
     if (data.status !== "OK" || !data.result?.length) return emptyRating(handle);
@@ -84,7 +122,7 @@ export async function fetchCFRating(handle: string): Promise<CFRatingResult> {
       rank: user.rank || "unrated",
       maxRating: user.maxRating || 0,
       maxRank: user.maxRank || "unrated",
-      history: [],
+      history,
     };
   } catch {
     return emptyRating(handle);
@@ -93,34 +131,24 @@ export async function fetchCFRating(handle: string): Promise<CFRatingResult> {
 
 export async function fetchCFRatingHistory(handle: string): Promise<{ date: string; rating: number }[]> {
   if (!handle) return [];
-  try {
-    const resp = await cfFetch(`${CF_API}/user.rating?handle=${encodeURIComponent(handle)}`, 3600);
-    if (!resp.ok) return [];
-    const data = await resp.json();
-    if (data.status !== "OK" || !Array.isArray(data.result)) return [];
-    const monthly: Record<string, number> = {};
-    for (const item of data.result) {
-      const date = new Date(item.ratingUpdateTimeSeconds * 1000).toISOString().slice(0, 7);
-      if (!monthly[date] || item.newRating > monthly[date]) monthly[date] = item.newRating;
-    }
-    return Object.entries(monthly)
-      .map(([date, rating]) => ({ date, rating }))
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .slice(-12);
-  } catch {
-    return [];
+  const updates = await fetchCFRatingUpdates(handle);
+  const monthly: Record<string, number> = {};
+  for (const item of updates) {
+    const date = new Date(item.ratingUpdateTimeSeconds * 1000).toISOString().slice(0, 7);
+    if (!monthly[date] || item.newRating > monthly[date]) monthly[date] = item.newRating;
   }
+  return Object.entries(monthly)
+    .map(([date, rating]) => ({ date, rating }))
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-12);
 }
 
 export async function fetchCFContestHistory(handle: string): Promise<CFContestHistoryEntry[]> {
   if (!handle) return [];
   try {
-    const resp = await cfFetch(`${CF_API}/user.rating?handle=${encodeURIComponent(handle)}`, 3600);
-    if (!resp.ok) return [];
-    const data = await resp.json();
-    if (data.status !== "OK" || !Array.isArray(data.result)) return [];
-    return data.result.map((item: CFRatingUpdateRaw) => ({
-      date: new Date(item.ratingUpdateTimeSeconds * 1000).toISOString().slice(0, 10),
+    const updates = await fetchCFRatingUpdates(handle);
+    return updates.map((item) => ({
+      date: formatShanghaiDate(item.ratingUpdateTimeSeconds * 1000),
       contestName: item.contestName,
       contestUrl: `https://codeforces.com/contest/${item.contestId}`,
       rank: item.rank,
@@ -134,15 +162,13 @@ export async function fetchCFContestHistory(handle: string): Promise<CFContestHi
 
 export async function fetchCFSubmissions(handle: string, count = 100): Promise<CFSubmissionRaw[]> {
   if (!handle) return [];
-  try {
-    const resp = await cfFetch(`${CF_API}/user.status?handle=${encodeURIComponent(handle)}&from=1&count=${count}`, 600);
-    if (!resp.ok) return [];
-    const data = await resp.json();
-    if (data.status !== "OK" || !Array.isArray(data.result)) return [];
-    return data.result;
-  } catch {
-    return [];
+  const resp = await cfFetch(`${CF_API}/user.status?handle=${encodeURIComponent(handle)}&from=1&count=${count}`, 600);
+  if (!resp.ok) throw new Error(`Codeforces submissions returned ${resp.status}`);
+  const data = await resp.json();
+  if (data.status !== "OK" || !Array.isArray(data.result)) {
+    throw new Error("Codeforces submissions response was invalid");
   }
+  return data.result;
 }
 
 export async function fetchCFContests(): Promise<ContestEntry[]> {
@@ -155,8 +181,7 @@ export async function fetchCFContests(): Promise<ContestEntry[]> {
       .filter((c: CFContestRaw) => c.phase === "BEFORE")
       .map((c: CFContestRaw) => ({
         name: c.name,
-        date: new Date(c.startTimeSeconds * 1000).toISOString().slice(0, 10),
-        time: new Date(c.startTimeSeconds * 1000).toTimeString().slice(0, 5),
+        ...formatShanghaiDateTime(c.startTimeSeconds * 1000),
         duration: `${Math.floor(c.durationSeconds / 3600)}:${String(Math.floor((c.durationSeconds % 3600) / 60)).padStart(2, "0")}`,
         platform: "Codeforces" as const,
         url: `https://codeforces.com/contests/${c.id}`,

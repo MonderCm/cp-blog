@@ -2,6 +2,10 @@
  * AtCoder API 封装
  */
 
+import { formatShanghaiDateTime } from "@/lib/date-time";
+import { BoundedCache } from "@/lib/bounded-cache";
+import { getAtCRank } from "@/lib/atc-rank";
+
 const ATC_BASE = "https://atcoder.jp";
 const UA = "Mozilla/5.0 CP-Blog/1.0";
 
@@ -13,6 +17,10 @@ interface AtCHistoryEntry {
   IsRated?: boolean;
   NewRating?: number;
 }
+
+const RATING_HISTORY_CACHE_TTL = 60 * 60 * 1000;
+const ratingHistoryCache = new BoundedCache<string, AtCHistoryEntry[]>(500, RATING_HISTORY_CACHE_TTL);
+const ratingHistoryRequests = new Map<string, Promise<AtCHistoryEntry[]>>();
 
 export interface AtCRatingResult {
   handle: string;
@@ -32,18 +40,41 @@ export interface AtCContestHistoryEntry {
   newRating: number;
 }
 
-export async function fetchAtCContestHistory(handle: string): Promise<AtCContestHistoryEntry[]> {
+async function fetchAtCHistory(handle: string): Promise<AtCHistoryEntry[]> {
   if (!handle) return [];
-  try {
-    const resp = await fetch(`${ATC_BASE}/users/${handle}/history/json`, {
+  const key = handle.toLowerCase();
+  const cached = ratingHistoryCache.get(key);
+  if (cached) return cached;
+
+  const pending = ratingHistoryRequests.get(key);
+  if (pending) return pending;
+
+  const request = (async () => {
+    const resp = await fetch(`${ATC_BASE}/users/${encodeURIComponent(handle)}/history/json`, {
       headers: { "User-Agent": UA },
       signal: AbortSignal.timeout(8000),
       next: { revalidate: 3600 },
     });
-    if (!resp.ok) return [];
+    if (!resp.ok) throw new Error(`AtCoder rating history returned ${resp.status}`);
     const historyRaw = await resp.json();
-    if (!Array.isArray(historyRaw)) return [];
-    const typed = (historyRaw as AtCHistoryEntry[]).filter((h) => h.IsRated && typeof h.NewRating === "number");
+    if (!Array.isArray(historyRaw)) throw new Error("AtCoder rating history response was invalid");
+    const value = historyRaw as AtCHistoryEntry[];
+    ratingHistoryCache.set(key, value);
+    return value;
+  })();
+  ratingHistoryRequests.set(key, request);
+  try {
+    return await request;
+  } finally {
+    ratingHistoryRequests.delete(key);
+  }
+}
+
+export async function fetchAtCContestHistory(handle: string): Promise<AtCContestHistoryEntry[]> {
+  if (!handle) return [];
+  try {
+    const historyRaw = await fetchAtCHistory(handle);
+    const typed = historyRaw.filter((h) => h.IsRated && typeof h.NewRating === "number");
     if (typed.length === 0) return [];
     return typed.map((h, i) => {
       const contestId = (h.ContestScreenName || "").replace(".contest.atcoder.jp", "");
@@ -61,17 +92,6 @@ export async function fetchAtCContestHistory(handle: string): Promise<AtCContest
   }
 }
 
-function getAtCRank(r: number): string {
-  if (r >= 2800) return "红";
-  if (r >= 2400) return "橙";
-  if (r >= 2000) return "黄";
-  if (r >= 1600) return "蓝";
-  if (r >= 1200) return "水";
-  if (r >= 800) return "绿";
-  if (r >= 400) return "棕";
-  return "灰";
-}
-
 function emptyRating(handle: string): AtCRatingResult {
   return { handle, rating: 0, rank: "unrated", maxRating: 0, maxRank: "unrated", history: [] };
 }
@@ -79,16 +99,8 @@ function emptyRating(handle: string): AtCRatingResult {
 export async function fetchAtCRating(handle: string): Promise<AtCRatingResult> {
   if (!handle) return emptyRating(handle);
   try {
-    const resp = await fetch(`${ATC_BASE}/users/${handle}/history/json`, {
-      headers: { "User-Agent": UA },
-      signal: AbortSignal.timeout(8000),
-      next: { revalidate: 3600 },
-    });
-    if (!resp.ok) return emptyRating(handle);
-    const historyRaw = await resp.json();
-    if (!Array.isArray(historyRaw)) return emptyRating(handle);
-
-    const typedHistory = (historyRaw as AtCHistoryEntry[])
+    const historyRaw = await fetchAtCHistory(handle);
+    const typedHistory = historyRaw
       .filter((h) => h.IsRated && typeof h.NewRating === "number");
     if (typedHistory.length === 0) return emptyRating(handle);
 
@@ -169,46 +181,46 @@ async function getProblemNames(): Promise<Map<string, string>> {
 /**
  * 拉取用户全部提交(kenkoooo v3 API,按 from_second 翻页,每页最多 500 条)
  */
-export async function fetchAtCSubmissions(handle: string): Promise<AtCSubmissionRaw[]> {
+export async function fetchAtCSubmissions(
+  handle: string,
+  options?: { fromSecond?: number; maxPages?: number },
+): Promise<AtCSubmissionRaw[]> {
   if (!handle) return [];
-  try {
-    const namesPromise = getProblemNames();
+  const namesPromise = getProblemNames();
 
-    const all: KenkooooSubmission[] = [];
-    let fromSecond = 0;
-    for (let page = 0; page < 20; page++) {
-      const resp = await fetch(
-        `${KENKOOOO_BASE}/atcoder-api/v3/user/submissions?user=${encodeURIComponent(handle)}&from_second=${fromSecond}`,
-        {
-          headers: { "User-Agent": UA, "Accept-Encoding": "gzip" },
-          signal: AbortSignal.timeout(10000),
-          next: { revalidate: 3600 },
-        }
-      );
-      if (!resp.ok) break;
-      const batch = (await resp.json()) as KenkooooSubmission[];
-      if (!Array.isArray(batch) || batch.length === 0) break;
-      all.push(...batch);
-      if (batch.length < 500) break;
-      fromSecond = batch[batch.length - 1].epoch_second + 1;
-    }
-
-    const names = await namesPromise;
-    return all.map((s) => ({
-      id: `atc-${s.id}`,
-      problemId: s.problem_id,
-      problemName: names.get(s.problem_id) || s.problem_id,
-      contestId: s.contest_id,
-      problemUrl: `${ATC_BASE}/contests/${s.contest_id}/tasks/${s.problem_id}`,
-      verdict: s.result,
-      language: s.language,
-      score: Math.round(s.point),
-      submitTime: s.epoch_second,
-    }));
-  } catch (e) {
-    console.error("[atc-api] fetchAtCSubmissions error:", e);
-    return [];
+  const all: KenkooooSubmission[] = [];
+  let fromSecond = Math.max(0, Math.floor(options?.fromSecond ?? 0));
+  const maxPages = Math.min(Math.max(options?.maxPages ?? 20, 1), 20);
+  for (let page = 0; page < maxPages; page++) {
+    const resp = await fetch(
+      `${KENKOOOO_BASE}/atcoder-api/v3/user/submissions?user=${encodeURIComponent(handle)}&from_second=${fromSecond}`,
+      {
+        headers: { "User-Agent": UA, "Accept-Encoding": "gzip" },
+        signal: AbortSignal.timeout(10000),
+        next: { revalidate: 3600 },
+      }
+    );
+    if (!resp.ok) throw new Error(`AtCoder submissions returned ${resp.status}`);
+    const batch = (await resp.json()) as KenkooooSubmission[];
+    if (!Array.isArray(batch)) throw new Error("AtCoder submissions response was invalid");
+    if (batch.length === 0) break;
+    all.push(...batch);
+    if (batch.length < 500) break;
+    fromSecond = batch[batch.length - 1].epoch_second + 1;
   }
+
+  const names = await namesPromise;
+  return all.map((s) => ({
+    id: `atc-${s.id}`,
+    problemId: s.problem_id,
+    problemName: names.get(s.problem_id) || s.problem_id,
+    contestId: s.contest_id,
+    problemUrl: `${ATC_BASE}/contests/${s.contest_id}/tasks/${s.problem_id}`,
+    verdict: s.result,
+    language: s.language,
+    score: Math.round(s.point),
+    submitTime: s.epoch_second,
+  }));
 }
 
 export interface AtCContestEntry {
@@ -240,8 +252,7 @@ export async function fetchAtCContests(): Promise<AtCContestEntry[]> {
       if (isNaN(dateObj.getTime()) || dateObj.getTime() < now) continue;
       upcoming.push({
         name,
-        date: dateObj.toISOString().slice(0, 10),
-        time: dateObj.toTimeString().slice(0, 5),
+        ...formatShanghaiDateTime(dateObj),
         duration,
         platform: "AtCoder",
         url: `${ATC_BASE}${href}`,

@@ -2,17 +2,14 @@
 
 import { motion, AnimatePresence } from "framer-motion";
 import { useState, useRef } from "react";
-import BackgroundSettings from "./BackgroundSettings";
 import type { UserProfile } from "@/lib/profile";
 
 interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   profile: UserProfile;
-  onSave: (data: UserProfile) => void;
+  onSave: (data: UserProfile) => Promise<{ ok: boolean; error?: string }>;
 }
-
-type Tab = "profile" | "background";
 
 export default function SettingsModal({
   isOpen,
@@ -20,13 +17,30 @@ export default function SettingsModal({
   profile,
   onSave,
 }: SettingsModalProps) {
-  const [activeTab, setActiveTab] = useState<Tab>("profile");
+  return (
+    <AnimatePresence>
+      {isOpen && (
+        <SettingsDialog profile={profile} onClose={onClose} onSave={onSave} />
+      )}
+    </AnimatePresence>
+  );
+}
+
+function SettingsDialog({
+  profile,
+  onClose,
+  onSave,
+}: Omit<SettingsModalProps, "isOpen">) {
   const [form, setForm] = useState<UserProfile>(() => profile);
   const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleClose = () => {
+    if (saving) return;
     setForm(profile);
+    setSaveError("");
     onClose();
   };
 
@@ -39,10 +53,14 @@ export default function SettingsModal({
       const data = new FormData();
       data.append("file", file);
       data.append("slug", profile.slug);
-      const res = await fetch("/api/upload-avatar", { method: "POST", body: data });
+      const res = await fetch("/api/upload-avatar", {
+        method: "POST",
+        body: data,
+        signal: AbortSignal.timeout(15_000),
+      });
       const json = await res.json();
       if (json.url) {
-        setForm({ ...form, avatar: json.url });
+        setForm((current) => ({ ...current, avatar: json.url }));
       } else {
         alert(json.error || "上传失败");
       }
@@ -53,15 +71,25 @@ export default function SettingsModal({
     }
   };
 
-  const handleSave = () => {
-    onSave(form);
-    onClose();
+  const handleSave = async () => {
+    setSaving(true);
+    setSaveError("");
+    try {
+      const result = await onSave(form);
+      if (result.ok) {
+        onClose();
+      } else {
+        setSaveError(result.error || "保存失败,请重试");
+      }
+    } catch {
+      setSaveError("网络异常,请稍后重试");
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <>
+    <>
           <motion.div
             className="fixed inset-0 bg-black/60 z-50"
             initial={{ opacity: 0 }}
@@ -70,41 +98,18 @@ export default function SettingsModal({
             onClick={handleClose}
           />
           <motion.div
-            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-full max-w-md"
+            className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 w-[calc(100%_-_2rem)] max-w-md"
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
           >
-            <div className="card p-6">
-              <div className="flex items-center gap-4 mb-6 pb-4" style={{ borderBottom: "1px solid var(--surface-border)" }}>
-                <h2 className="text-lg font-semibold">设置</h2>
-                <div className="flex gap-1 rounded-lg p-0.5" style={{ background: "var(--surface-bg)" }}>
-                  <button
-                    onClick={() => setActiveTab("profile")}
-                    className={`px-3 py-1 text-xs rounded-md transition-colors ${
-                      activeTab === "profile"
-                        ? ""
-                        : "hover:text-foreground"
-                    }`}
-                    style={activeTab === "profile" ? { background: "var(--accent-soft)", color: "var(--accent-text)" } : {}}
-                  >个人资料</button>
-                  <button
-                    onClick={() => setActiveTab("background")}
-                    className={`px-3 py-1 text-xs rounded-md transition-colors ${
-                      activeTab === "background"
-                        ? ""
-                        : "hover:text-foreground"
-                    }`}
-                    style={activeTab === "background" ? { background: "var(--accent-soft)", color: "var(--accent-text)" } : {}}
-                  >网页背景</button>
-                </div>
+            <div className="card p-4 sm:p-6 max-h-[calc(100vh-2rem)] overflow-y-auto">
+              <div className="mb-6 border-b pb-4" style={{ borderColor: "var(--surface-border)" }}>
+                <h2 className="text-lg font-semibold">个人设置</h2>
+                <p className="mt-1 text-[11px] text-muted-foreground">编辑个人资料与竞赛平台账号</p>
               </div>
 
-              {activeTab === "background" ? (
-                <BackgroundSettings onClose={handleClose} />
-              ) : (
-                <>
-                  <div className="space-y-4">
+              <div className="space-y-4">
                     <div>
                       <label className="text-xs text-muted-foreground mb-1.5 block">头像</label>
                       <div className="flex gap-3">
@@ -123,7 +128,7 @@ export default function SettingsModal({
                           <input
                             ref={fileInputRef}
                             type="file"
-                            accept="image/*"
+                            accept="image/jpeg,image/png,image/webp"
                             onChange={handleAvatarUpload}
                             className="hidden"
                           />
@@ -133,7 +138,7 @@ export default function SettingsModal({
                             className="px-3 py-1.5 text-xs rounded-lg transition-colors disabled:opacity-50 self-start"
                             style={{ background: "var(--accent-soft)", color: "var(--accent-text)" }}
                           >{uploading ? "上传中..." : "选择本地图片"}</button>
-                          <p className="text-[10px] text-muted-foreground mt-1">支持 JPG、PNG、GIF,最大 5MB</p>
+                          <p className="text-[10px] text-muted-foreground mt-1">支持 JPG、PNG、WebP,最大 5MB</p>
                         </div>
                       </div>
                     </div>
@@ -142,7 +147,7 @@ export default function SettingsModal({
                       <input
                         type="text"
                         value={form.name}
-                        onChange={(e) => setForm({ ...form, name: e.target.value })}
+                        onChange={(e) => setForm((current) => ({ ...current, name: e.target.value }))}
                         className="modal-input"
                       />
                     </Field>
@@ -151,7 +156,7 @@ export default function SettingsModal({
                       <input
                         type="text"
                         value={form.signature}
-                        onChange={(e) => setForm({ ...form, signature: e.target.value })}
+                        onChange={(e) => setForm((current) => ({ ...current, signature: e.target.value }))}
                         className="modal-input"
                         placeholder="一句简短的签名"
                       />
@@ -165,7 +170,7 @@ export default function SettingsModal({
                           <input
                             type="text"
                             value={form.cfHandle}
-                            onChange={(e) => setForm({ ...form, cfHandle: e.target.value })}
+                            onChange={(e) => setForm((current) => ({ ...current, cfHandle: e.target.value }))}
                             className="modal-input font-mono"
                             placeholder="tourist"
                           />
@@ -175,7 +180,7 @@ export default function SettingsModal({
                           <input
                             type="text"
                             value={form.atcHandle}
-                            onChange={(e) => setForm({ ...form, atcHandle: e.target.value })}
+                            onChange={(e) => setForm((current) => ({ ...current, atcHandle: e.target.value }))}
                             className="modal-input font-mono"
                             placeholder="tourist"
                           />
@@ -185,7 +190,7 @@ export default function SettingsModal({
                           <input
                             type="text"
                             value={form.ncHandle}
-                            onChange={(e) => setForm({ ...form, ncHandle: e.target.value })}
+                            onChange={(e) => setForm((current) => ({ ...current, ncHandle: e.target.value }))}
                             className="modal-input font-mono"
                             placeholder="123456"
                           />
@@ -194,25 +199,28 @@ export default function SettingsModal({
                     </div>
                   </div>
 
-                  <div className="flex gap-3 mt-6">
+                  {saveError && (
+                    <div className="mt-5 text-xs text-red-500" role="alert">
+                      {saveError}
+                    </div>
+                  )}
+                  <div className={`flex gap-3 ${saveError ? "mt-3" : "mt-6"}`}>
                     <button
                       onClick={handleClose}
+                      disabled={saving}
                       className="flex-1 px-4 py-2 text-sm rounded-lg transition-colors"
                       style={{ background: "var(--surface-bg)" }}
                     >取消</button>
                     <button
                       onClick={handleSave}
-                      className="flex-1 px-4 py-2 text-sm rounded-lg transition-colors"
+                      disabled={saving || uploading}
+                      className="flex-1 px-4 py-2 text-sm rounded-lg transition-colors disabled:opacity-50"
                       style={{ background: "var(--accent-soft)", color: "var(--accent-text)" }}
-                    >保存</button>
+                    >{saving ? "保存中..." : "保存"}</button>
                   </div>
-                </>
-              )}
             </div>
           </motion.div>
-        </>
-      )}
-    </AnimatePresence>
+    </>
   );
 }
 

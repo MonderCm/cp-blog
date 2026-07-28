@@ -12,6 +12,7 @@
 
 # testing
 /coverage
+/.test-dist/
 
 # next.js
 /.next/
@@ -23,6 +24,11 @@
 # misc
 .DS_Store
 *.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
 
 # debug
 npm-debug.log*
@@ -65,8 +71,20 @@ scripts/nc-fetcher_*.js
 /public/uploads/wallpaper/
 
 # 临时产物 / 调试日志
+*.log
 dev-output.log
 cp-blog-review.html
+/.codex-dev.*.log
+/profile-runtime.json
+/subs-test.json
+/*-check.json
+/page-check.html
+
+# WorkBuddy 本地状态、会话 Cookie、记忆和工具缓存
+/.workbuddy/
+
+# 本地审查报告与页面截图
+/outputs/
 
 # IDE / 本地工具配置
 .idea/

@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useCallback, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
+import { addIsoDateDays, formatShanghaiDate } from "@/lib/date-time";
 
 export interface HeatmapProblem {
   id: string;
@@ -31,7 +32,6 @@ const MONTHS = ["1月","2月","3月","4月","5月","6月","7月","8月","9月","
 const GAP = 2;
 const DAY_COL_W = 24; // day label column width
 const TOOLTIP_MAX_W = 420; // tooltip 宽度自适应内容,超过此宽度题名截断
-const PAD = 12; // container p-3 padding
 
 /* ---- helpers ---- */
 
@@ -72,14 +72,12 @@ export default function Heatmap({ submissions }: HeatmapProps) {
     }
     // rolling 365/366 days
     const now = new Date();
-    const daysBack = isLeapYear(now.getFullYear()) ||
-                     (now.getMonth() > 1 || (now.getMonth() === 1 && now.getDate() >= 29))
-      ? 366 : 365;
-    const s = new Date(now);
-    s.setDate(s.getDate() - daysBack + 1);
+    const end = formatShanghaiDate(now);
+    const currentYear = Number(end.slice(0, 4));
+    const daysBack = isLeapYear(currentYear) ? 366 : 365;
     return {
-      start: s.toISOString().slice(0, 10),
-      end: now.toISOString().slice(0, 10),
+      start: addIsoDateDays(end, -daysBack + 1),
+      end,
     };
   }, [selectedYear]);
 
@@ -99,7 +97,7 @@ export default function Heatmap({ submissions }: HeatmapProps) {
     let ci = 0;
 
     while (iter <= e) {
-      const d = iter.toISOString().slice(0, 10);
+      const d = `${iter.getFullYear()}-${String(iter.getMonth() + 1).padStart(2, "0")}-${String(iter.getDate()).padStart(2, "0")}`;
       const probs = submissions[d] || [];
       const cnt = probs.length;
       const month = iter.getMonth();
@@ -153,7 +151,9 @@ export default function Heatmap({ submissions }: HeatmapProps) {
     top?: number; bottom?: number; left?: number; right?: number;
   } | null>(null);
   const hoveredRef = useRef<typeof hovered>(null);
-  hoveredRef.current = hovered;
+  useEffect(() => {
+    hoveredRef.current = hovered;
+  }, [hovered]);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const switchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoveringTooltip = useRef(false);

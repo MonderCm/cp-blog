@@ -1,0 +1,3 @@
+ALTER TABLE "User"
+ADD COLUMN IF NOT EXISTS "ratingRefreshedAt" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS "submissionsRefreshedAt" TIMESTAMP(3);
