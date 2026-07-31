@@ -1,0 +1,56 @@
+# 知识卡导出索引文件
+schema_version: 1
+locale: zh-CN
+branch: desktop-v2
+nodes_managed: true
+exported_at: "2026-07-29T08:04:02Z"
+modules:
+    "":
+        dir_name: CP-Blog 全栈项目根（Next.js + Vite + Tauri + Rust）
+        title: CP-Blog 全栈项目根（Next.js + Vite + Tauri + Rust）
+        scope:
+            - README.md
+            - .gitignore
+            - .prettierignore
+            - .vercelignore
+            - package.json
+            - next.config.ts
+            - vite.config.ts
+            - tsconfig.json
+            - tsconfig.app.json
+            - tsconfig.node.json
+            - tsconfig.test.json
+            - eslint.config.mjs
+            - postcss.config.mjs
+            - index.html
+            - AGENTS.md
+            - CLAUDE.md
+            - REFACTOR_HANDOFF.md
+            - REFACTOR_PLAN.md
+            - package-lock.json
+        source_files: []
+        children:
+            - tauri_desktop
+            - tests
+        depends_on: []
+        related_to: []
+    tauri_desktop:
+        dir_name: Tauri 桌面应用主进程（OJ Helper）
+        title: Tauri 桌面应用主进程（OJ Helper）
+        scope:
+            - src-tauri/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: tests
+    tests:
+        dir_name: 单元测试与端到端测试套件
+        title: 单元测试与端到端测试套件
+        scope:
+            - tests/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to:
+            - path: tauri_desktop

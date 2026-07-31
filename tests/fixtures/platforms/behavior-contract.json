@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "platforms": {
+    "codeforces": {
+      "identity": "handle",
+      "capabilities": [
+        "profile",
+        "rating",
+        "ratingHistory",
+        "submissions",
+        "contests"
+      ],
+      "sources": {
+        "profile": "official user.info API",
+        "ratingHistory": "official user.rating API",
+        "submissions": "official user.status API",
+        "contests": "official contest.list API"
+      }
+    },
+    "atcoder": {
+      "identity": "handle",
+      "capabilities": ["rating", "ratingHistory", "submissions", "contests"],
+      "sources": {
+        "ratingHistory": "AtCoder public history JSON",
+        "submissions": "AtCoder Problems community API",
+        "problemNames": "AtCoder Problems resources",
+        "contests": "AtCoder upcoming contests HTML"
+      }
+    },
+    "nowcoder": {
+      "identity": "numeric uid",
+      "capabilities": ["rating", "ratingHistory", "contests"],
+      "unsupportedInV1": ["publicSubmissions"],
+      "sources": {
+        "profile": "NowCoder public profile HTML",
+        "ratingHistory": "NowCoder rating-history JSON endpoint",
+        "contests": "NowCoder calendar JSON endpoint"
+      }
+    }
+  },
+  "targetSemantics": {
+    "emptyIdentity": "return not_configured without a network request",
+    "missingUser": "return not_found, never convert to a zero-valued successful profile",
+    "unratedUser": "return success with rating null and empty history",
+    "timeout": "return timeout error and keep the last successful cache",
+    "rateLimited": "return rate_limited with retry metadata and keep the last successful cache",
+    "invalidResponse": "return invalid_response and preserve the offending fixture in tests",
+    "unsupportedCapability": "return unsupported, not an empty successful array",
+    "partialFailure": "one platform failure must not reject results from other platforms"
+  },
+  "legacyDifferences": [
+    "legacy rating functions usually swallow failures and return rating 0/unrated",
+    "legacy submission functions usually throw on HTTP or response-shape errors",
+    "legacy contest functions usually swallow failures and return an empty array",
+    "legacy NowCoder submissions depend on an environment-owned local prefetch file"
+  ]
+}

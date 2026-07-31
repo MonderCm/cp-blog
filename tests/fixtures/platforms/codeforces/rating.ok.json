@@ -1,0 +1,23 @@
+{
+  "status": "OK",
+  "result": [
+    {
+      "contestId": 1001,
+      "contestName": "Fixture Round 1",
+      "handle": "fixture_cf_user",
+      "rank": 1200,
+      "ratingUpdateTimeSeconds": 1704067200,
+      "oldRating": 0,
+      "newRating": 1420
+    },
+    {
+      "contestId": 1002,
+      "contestName": "Fixture Round 2",
+      "handle": "fixture_cf_user",
+      "rank": 800,
+      "ratingUpdateTimeSeconds": 1711929600,
+      "oldRating": 1420,
+      "newRating": 1542
+    }
+  ]
+}

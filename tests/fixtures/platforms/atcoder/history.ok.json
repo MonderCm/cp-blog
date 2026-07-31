@@ -1,0 +1,24 @@
+[
+  {
+    "ContestName": "Fixture Beginner Contest 1",
+    "ContestNameEn": "Fixture Beginner Contest 1",
+    "ContestScreenName": "fixture001.contest.atcoder.jp",
+    "EndTime": "2026-01-03T23:00:00+09:00",
+    "IsRated": true,
+    "NewRating": 811
+  },
+  {
+    "ContestName": "Fixture Beginner Contest 2",
+    "ContestNameEn": "Fixture Beginner Contest 2",
+    "ContestScreenName": "fixture002.contest.atcoder.jp",
+    "EndTime": "2026-03-07T23:00:00+09:00",
+    "IsRated": true,
+    "NewRating": 1221
+  },
+  {
+    "ContestName": "Unrated Fixture Contest",
+    "ContestScreenName": "fixture-unrated.contest.atcoder.jp",
+    "EndTime": "2026-04-01T22:00:00+09:00",
+    "IsRated": false
+  }
+]

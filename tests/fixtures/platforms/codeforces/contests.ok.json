@@ -1,0 +1,19 @@
+{
+  "status": "OK",
+  "result": [
+    {
+      "id": 2001,
+      "name": "Fixture Codeforces Round",
+      "phase": "BEFORE",
+      "startTimeSeconds": 1893456000,
+      "durationSeconds": 7200
+    },
+    {
+      "id": 1999,
+      "name": "Finished Fixture Round",
+      "phase": "FINISHED",
+      "startTimeSeconds": 1704067200,
+      "durationSeconds": 7200
+    }
+  ]
+}

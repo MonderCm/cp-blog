@@ -1,0 +1,19 @@
+{
+  "status": "OK",
+  "result": [
+    {
+      "id": 90001,
+      "contestId": 1002,
+      "creationTimeSeconds": 1711933200,
+      "problem": {
+        "contestId": 1002,
+        "index": "A",
+        "name": "Fixture Problem",
+        "rating": 1200,
+        "tags": ["implementation"]
+      },
+      "programmingLanguage": "GNU C++20",
+      "verdict": "OK"
+    }
+  ]
+}

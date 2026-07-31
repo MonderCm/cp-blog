@@ -1,0 +1,14 @@
+.next/
+.test-dist/
+dist/
+node_modules/
+outputs/
+.workbuddy/
+public/
+prisma/
+src/assets/
+src/components/
+src/lib/
+src-tauri/target/
+src-tauri/gen/
+tools/

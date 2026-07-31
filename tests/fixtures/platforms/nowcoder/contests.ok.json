@@ -1,0 +1,21 @@
+{
+  "code": 0,
+  "msg": "ok",
+  "data": [
+    {
+      "ojName": "NowCoder",
+      "contestName": "Fixture NowCoder Contest",
+      "startTime": 1893456000000,
+      "endTime": 1893463200000,
+      "contestId": 3001,
+      "link": "https://ac.nowcoder.com/acm/contest/3001"
+    },
+    {
+      "ojName": "OtherOJ",
+      "contestName": "Ignored Contest",
+      "startTime": 1893456000000,
+      "endTime": 1893463200000,
+      "contestId": 9999
+    }
+  ]
+}

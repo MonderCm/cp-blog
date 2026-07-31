@@ -1,0 +1,12 @@
+{
+  "status": "OK",
+  "result": [
+    {
+      "handle": "fixture_cf_user",
+      "rating": 1542,
+      "rank": "specialist",
+      "maxRating": 1678,
+      "maxRank": "expert"
+    }
+  ]
+}

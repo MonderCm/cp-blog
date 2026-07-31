@@ -13,6 +13,7 @@
 # testing
 /coverage
 /.test-dist/
+/tests/.tmp/
 
 # next.js
 /.next/
@@ -20,6 +21,9 @@
 
 # production
 /build
+/dist
+/src-tauri/target
+/src-tauri/gen
 
 # misc
 .DS_Store

@@ -1,0 +1,12 @@
+[
+  {
+    "id": "nc-fixture-1",
+    "problemId": "3001-A",
+    "problemName": "Fixture Problem",
+    "problemUrl": "https://ac.nowcoder.com/acm/contest/3001/A",
+    "verdict": "AC",
+    "language": "C++",
+    "score": 100,
+    "submitTime": 1777770000
+  }
+]
