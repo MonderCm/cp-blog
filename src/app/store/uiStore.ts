@@ -6,6 +6,9 @@ interface UiState {
   sidebarCompact: boolean;
   setSidebarCompact: (compact: boolean) => void;
   toggleSidebarCompact: () => void;
+  settingsOpen: boolean;
+  openSettings: () => void;
+  closeSettings: () => void;
   theme: Theme;
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
@@ -34,6 +37,9 @@ export const useUiStore = create<UiState>((set, get) => ({
   setSidebarCompact: (sidebarCompact) => set({ sidebarCompact }),
   toggleSidebarCompact: () =>
     set((state) => ({ sidebarCompact: !state.sidebarCompact })),
+  settingsOpen: false,
+  openSettings: () => set({ settingsOpen: true }),
+  closeSettings: () => set({ settingsOpen: false }),
   theme: initialTheme(),
   setTheme: (theme) => {
     persistTheme(theme);

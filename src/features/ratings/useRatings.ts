@@ -30,8 +30,8 @@ export interface UseRatingsResult {
 
 /**
  * Aggregated rating data for the dashboard page, backed by a TanStack Query
- * cache. The platform set is derived from app settings (enabled platforms with
- * a non-empty handle); the query key is a stable fingerprint so unrelated
+ * cache. The platform set is derived from app settings (platforms with a
+ * non-empty handle); the query key is a stable fingerprint so unrelated
  * setting changes do not trigger a refetch.
  */
 export function useRatings(options: UseRatingsOptions = {}): UseRatingsResult {
@@ -45,9 +45,8 @@ export function useRatings(options: UseRatingsOptions = {}): UseRatingsResult {
     if (settings) {
       for (const id of Object.keys(adapters) as PlatformId[]) {
         const config = settings.platforms[id];
-        const enabled = config?.enabled ?? true;
         const handle = (config?.handle ?? "").trim();
-        if (enabled && handle && adapters[id].supports("rating")) {
+        if (handle && adapters[id].supports("rating")) {
           ids.push(id);
           h[id] = handle;
           fp.push(`${id}:${handle}`);

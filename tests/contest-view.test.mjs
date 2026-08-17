@@ -10,6 +10,7 @@ const {
   formatContestWeekday,
   formatContestDateTime,
   formatContestDuration,
+  formatRelativeStart,
   formatSyncedAt,
   PLATFORM_LABELS,
 } = require("../.test-dist/features/contests/contestView.js");
@@ -69,6 +70,31 @@ test("最后同步时间对 null 与非法值回退", () => {
     formatSyncedAt(ISO),
     `最后同步：${syncedFmt.format(new Date(ISO))}`,
   );
+});
+
+test("相对开赛时间只对临近与进行中的比赛给出提示", () => {
+  const start = Date.parse(ISO);
+  const duration = 7200;
+  const end = start + duration * 1000;
+
+  assert.equal(formatRelativeStart(ISO, duration, start), "进行中");
+  assert.equal(formatRelativeStart(ISO, duration, end), "进行中");
+  assert.equal(formatRelativeStart(ISO, duration, start - 30_000), "即将开始");
+  assert.equal(
+    formatRelativeStart(ISO, duration, start - 5 * 60_000),
+    "5 分钟后",
+  );
+  assert.equal(
+    formatRelativeStart(ISO, duration, start - 3 * 3_600_000),
+    "3 小时后",
+  );
+  assert.equal(formatRelativeStart(ISO, duration, end + 1), null, "已结束");
+  assert.equal(
+    formatRelativeStart(ISO, duration, start - 24 * 3_600_000),
+    null,
+    "距开赛超过 24 小时不显示",
+  );
+  assert.equal(formatRelativeStart("not-a-date", duration, start), null);
 });
 
 test("平台标签覆盖三个 V1 平台", () => {

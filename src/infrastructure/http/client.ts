@@ -17,6 +17,18 @@ export interface HttpRequestOptions extends RequestInit {
 }
 
 const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504]);
+const LOCAL_WEB_PORTS = new Set(["1420", "1421"]);
+
+type TauriWindow = Window & {
+  __TAURI_INTERNALS__?: unknown;
+  __TAURI__?: unknown;
+};
+
+const WEB_PROXY_ROUTES = [
+  { origin: "https://atcoder.jp", prefix: "/__oj_proxy/atcoder" },
+  { origin: "https://kenkoooo.com", prefix: "/__oj_proxy/kenkoooo" },
+  { origin: "https://ac.nowcoder.com", prefix: "/__oj_proxy/nowcoder" },
+] as const;
 
 function retryAfterSeconds(response: Response): number | null {
   const value = response.headers.get("retry-after");
@@ -99,6 +111,47 @@ function defaultDelay(
   });
 }
 
+function isTauriRuntime(): boolean {
+  if (typeof window === "undefined") return false;
+  const host = window as TauriWindow;
+  return host.__TAURI_INTERNALS__ !== undefined || host.__TAURI__ !== undefined;
+}
+
+function isLocalWebServer(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    ["localhost", "127.0.0.1", "::1"].includes(window.location.hostname) &&
+    LOCAL_WEB_PORTS.has(window.location.port)
+  );
+}
+
+function proxyUrl(url: string): string {
+  if (!isLocalWebServer()) return url;
+  const parsed = new URL(url, window.location.href);
+  const route = WEB_PROXY_ROUTES.find((candidate) => {
+    return parsed.origin === candidate.origin;
+  });
+  if (!route) return url;
+  return `${window.location.origin}${route.prefix}${parsed.pathname}${parsed.search}`;
+}
+
+function proxyRequest(input: RequestInfo | URL): RequestInfo | URL {
+  if (input instanceof Request) {
+    return new Request(proxyUrl(input.url), input);
+  }
+  if (input instanceof URL) return proxyUrl(input.toString());
+  return proxyUrl(input);
+}
+
+function resolveDefaultFetch(): typeof fetch {
+  if (isTauriRuntime()) return tauriFetch;
+  if (typeof window !== "undefined") {
+    const browserFetch = window.fetch.bind(window);
+    return (input, init) => browserFetch(proxyRequest(input), init);
+  }
+  return tauriFetch;
+}
+
 export class HttpClient {
   private readonly timeoutMs: number;
   private readonly retries: number;
@@ -108,7 +161,7 @@ export class HttpClient {
   constructor(options: HttpClientOptions = {}) {
     this.timeoutMs = options.timeoutMs ?? 10_000;
     this.retries = Math.min(Math.max(options.retries ?? 1, 0), 2);
-    this.fetchImpl = options.fetchImpl ?? tauriFetch;
+    this.fetchImpl = options.fetchImpl ?? resolveDefaultFetch();
     this.delay = options.delay ?? defaultDelay;
   }
 

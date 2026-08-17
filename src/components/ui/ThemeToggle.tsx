@@ -1,22 +1,23 @@
 import type { Theme } from "@/app/theme";
 import { Button } from "@/components/ui/Button";
 
-interface ThemeToggleProps {
+export function ThemeToggle({
+  theme,
+  onToggle,
+}: {
   theme: Theme;
   onToggle: () => void;
-}
-
-export function ThemeToggle({ theme, onToggle }: ThemeToggleProps) {
+}) {
   return (
     <Button
       aria-label={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
-      className="size-10 px-0"
-      variant="ghost"
+      className="size-11 px-0"
+      variant="secondary"
       onClick={onToggle}
     >
       <svg
         aria-hidden="true"
-        className="size-5"
+        className="size-6"
         fill="none"
         viewBox="0 0 24 24"
         stroke="currentColor"

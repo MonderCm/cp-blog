@@ -5,7 +5,6 @@ import test from "node:test";
 const require = createRequire(import.meta.url);
 
 const {
-  buildRatingDomain,
   buildRatingSeries,
   hasDrawableHistory,
 } = require("../.test-dist/features/ratings/ratingChart.js");
@@ -51,24 +50,6 @@ test("非法日期与非有限 rating 被丢弃，重复时间取后者", () => 
 
   assert.equal(series.length, 1);
   assert.equal(series[0].rating, 1350);
-});
-
-test("buildRatingDomain 外扩到步长边界且不为负", () => {
-  const series = buildRatingSeries([
-    point("2026-01-01T00:00:00.000Z", 1432),
-    point("2026-02-01T00:00:00.000Z", 1518),
-  ]);
-  const domain = buildRatingDomain(series);
-  assert.equal(domain.min, 1300);
-  assert.equal(domain.max, 1600);
-
-  const nearZero = buildRatingDomain(
-    buildRatingSeries([point("2026-01-01T00:00:00.000Z", 20)]),
-  );
-  assert.equal(nearZero.min, 0);
-  assert.equal(nearZero.max >= 70, true);
-
-  assert.deepEqual(buildRatingDomain([]), { min: 0, max: 100 });
 });
 
 test("hasDrawableHistory 区分空历史与可绘制历史", () => {

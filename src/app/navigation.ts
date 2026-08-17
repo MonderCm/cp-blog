@@ -7,17 +7,17 @@ export const NAVIGATION_ITEMS = [
   {
     id: "dashboard",
     label: "数据",
-    description: "Rating 与训练统计",
+    description: "Rating 与做题画像",
+  },
+  {
+    id: "practice",
+    label: "练习",
+    description: "刷题日历与题目",
   },
   {
     id: "favorites",
     label: "收藏",
     description: "比赛与训练计划",
-  },
-  {
-    id: "settings",
-    label: "设置",
-    description: "平台账号与偏好",
   },
 ] as const;
 

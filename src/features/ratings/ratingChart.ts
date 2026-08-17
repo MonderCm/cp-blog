@@ -33,32 +33,6 @@ export function buildRatingSeries(history: RatingPoint[]): RatingSeriesPoint[] {
   return [...byTime.values()].sort((a, b) => a.time - b.time);
 }
 
-export interface RatingDomain {
-  min: number;
-  max: number;
-}
-
-/**
- * A padded y-axis domain so the curve never touches the chart edges. Uses at
- * least `minPadding` of headroom and rounds outward to `step` boundaries.
- */
-export function buildRatingDomain(
-  series: RatingSeriesPoint[],
-  step = 100,
-  minPadding = 50,
-): RatingDomain {
-  if (series.length === 0) return { min: 0, max: step };
-  let low = Infinity;
-  let high = -Infinity;
-  for (const point of series) {
-    if (point.rating < low) low = point.rating;
-    if (point.rating > high) high = point.rating;
-  }
-  const min = Math.floor((low - minPadding) / step) * step;
-  const max = Math.ceil((high + minPadding) / step) * step;
-  return { min: Math.max(0, min), max };
-}
-
 /**
  * True when the platform has enough points to draw a meaningful curve. A
  * single contest still renders as a dot-only chart, zero points renders

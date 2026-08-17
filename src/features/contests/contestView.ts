@@ -53,6 +53,24 @@ export function formatContestDuration(seconds: number): string {
   return `${minutes} 分钟`;
 }
 
+/** 相对开赛提示：进行中 / 即将开始 / N 分钟后 / N 小时后；已结束或距开赛超过 24 小时返回 null。 */
+export function formatRelativeStart(
+  startsAt: string,
+  durationSeconds: number,
+  now: number,
+): string | null {
+  const start = Date.parse(startsAt);
+  if (Number.isNaN(start)) return null;
+  const end = start + Math.max(durationSeconds, 0) * 1000;
+  if (now >= start && now <= end) return "进行中";
+  if (now > end) return null;
+  const diff = start - now;
+  if (diff < 60_000) return "即将开始";
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟后`;
+  if (diff < 24 * 3_600_000) return `${Math.floor(diff / 3_600_000)} 小时后`;
+  return null;
+}
+
 export function formatSyncedAt(iso: string | null): string {
   if (!iso) return "尚未同步";
   const date = new Date(iso);

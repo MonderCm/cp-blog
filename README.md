@@ -18,8 +18,9 @@ Codeforces · AtCoder · 牛客 三平台数据聚合
 
 ## 功能
 
-- **比赛聚合** — 三平台近期比赛、日期分组、平台筛选、收藏与外链打开
-- **数据工作台** — 当前/最高 Rating、段位、历史曲线、提交热力图、难度/标签统计、最近提交
+- **比赛聚合** — 三平台近期比赛时间轴、倒计时、平台筛选、收藏与外链打开
+- **数据总览** — 三平台 Rating 与合并曲线（CF 段位色带）、评测/难度/算法标签图表
+- **练习** — GitHub 风格全年刷题热力图、去重题目列表（难度分着色、无限滚动）
 - **本地缓存** — 离线可查看上次成功结果，支持单平台独立刷新
 - **比赛提醒** — 提前 N 分钟系统通知（可配置）
 - **明暗主题** — 深色/浅色切换，本地持久化
@@ -38,6 +39,12 @@ npm run dev:desktop      # Tauri 桌面窗口
 npm run check            # 完整门禁 (format/lint/typecheck/test/build)
 ```
 
+### 网页调试
+
+打开 `http://127.0.0.1:1420/#/contests` 即可直接调试 React 页面，源码修改会由 Vite 热更新，不需要重新打包安装包。网页版会通过 Vite 开发代理请求 AtCoder、AtCoder Problems 和牛客，绕过这些站点没有开放浏览器跨域权限的问题；牛客代理会移除浏览器来源头以避免接口返回 `forbid`，代理只在本地 `dev`/`preview` 服务中启用。
+
+网页调试适合验证页面布局、筛选、缓存和数据状态。Tauri 专属能力（SQLite、系统通知、系统浏览器打开链接）仍应使用 `npm run dev:desktop` 验收。
+
 ## 构建
 
 ```bash
@@ -51,7 +58,7 @@ npm run build:desktop    # 生成 Windows NSIS 安装包
 ```
 src/
 ├── app/              # 入口、路由、Provider、主题
-├── pages/            # 比赛、数据、收藏、设置页面
+├── pages/            # 比赛、数据、练习、收藏页面（设置为右侧抽屉）
 ├── features/         # 按业务域组织的 hooks、用例、纯逻辑
 ├── platforms/        # Codeforces / AtCoder / 牛客适配器
 ├── domain/           # 纯领域模型 (Contest, Rating, Submission 等)

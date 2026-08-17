@@ -42,6 +42,7 @@
     "src/features/contests/useContests.ts",
     "src/features/ratings/ratingSync.ts",
     "src/features/ratings/ratingChart.ts",
+    "src/features/ratings/combinedRatingChart.ts",
     "src/features/ratings/ratingMerge.ts",
     "src/features/submissions/submissionSync.ts",
     "src/features/submissions/submissionStats.ts",

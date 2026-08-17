@@ -55,8 +55,8 @@ function resolveStorage(): Storage | null {
 
 /**
  * Aggregated contest data for the contests page, backed by a TanStack Query
- * cache. The window and platform set are derived from app settings; the query
- * key is stable so unrelated setting changes do not trigger a refetch.
+ * cache. The window is derived from app settings; the query key is stable so
+ * unrelated setting changes do not trigger a refetch.
  *
  * Offline resilience: every sync with at least one success is persisted to
  * local storage; when a later sync fails on every platform, the last
@@ -76,12 +76,10 @@ export function useContests(
 
   const platformIds = useMemo(
     () =>
-      (Object.keys(adapters) as PlatformId[]).filter(
-        (id) =>
-          (settings?.platforms[id]?.enabled ?? true) &&
-          adapters[id].supports("contests"),
+      (Object.keys(adapters) as PlatformId[]).filter((id) =>
+        adapters[id].supports("contests"),
       ),
-    [adapters, settings?.platforms],
+    [adapters],
   );
 
   const queryClient = useQueryClient();

@@ -1,14 +1,14 @@
 # CP Blog 桌面端全量重构执行计划
 
-> 本文件是重构任务的唯一执行基线（Single Source of Truth）。每次新会话必须先读取本文件和 `.workbuddy/memory/MEMORY.md`，再读取最近一份日记，然后从第一个未完成且未阻塞的任务继续。
+> 本文件是重构任务的唯一执行基线（Single Source of Truth）。每次新会话必须先读取本文件，再从第一个未完成且未阻塞的任务继续。
 
 ## 0. 当前状态
 
 - 计划版本：v2
-- 更新日期：2026-07-29
-- 总体状态：P0–P5 全部完成，P1-02 Tauri 编译与窗口验证通过（cargo check + tauri dev 四页可切换、刷新不丢路由），前端完整门禁 146/146 通过；P6-01 提醒 JS 侧 + Rust 插件注册均已完成；经用户确认以 tauri dev 验收为准，P7-02 旧代码退场已完成，P7-03 依赖清理进行中。
-- 当前阶段：P7-03 至 P7-05 完成，P7-06 进行中。P1-06 仍阻塞于本机内存不足（release 链接 OOM）。剩余：P7-06、P1-06（需 16GB+ RAM 机器）、P6-01 原生通知弹出验收、P6-02~P6-06。
-- 下一任务：P7-06 创建桌面版标签；tauri build 仍等 16 GB+ RAM 机器。
+- 更新日期：2026-07-31
+- 总体状态：P0–P5 全部完成，P1-02 Tauri 编译与窗口验证通过（cargo check + tauri dev 四页可切换、刷新不丢路由）；P6-01 提醒 JS 侧 + Rust 插件注册均已完成；经用户确认以 tauri dev 验收为准，P7-02 旧代码退场已完成。2026-07-31 完成 UI v2 重设计（设计 token + UI 原语 + 全页面重构）、三平台合并 Rating 图（CF 官网风格段位色带）、比赛页筛选联动 bug 修复,门禁 157/157。UI v3-v5 完成（四页导航+设置抽屉、练习页、GitHub 风格热力图、图表化统计、机甲白绿黑配色），牛客 rating 两处解析 bug 修复，门禁 166 测试全绿。
+- 当前阶段：P7-03 至 P7-06 全部完成，提交 `e5e05e0`，标签 `desktop-v1.0`。P1-06 仍阻塞于本机内存不足（release 链接 OOM）。剩余：P1-06（需 16GB+ RAM 机器）、P6-01 原生通知弹出验收、P6-02~P6-06。
+- 下一任务：P1-06 在 16GB+ RAM 机器上执行 `npx tauri build` 产出 NSIS 安装包；tauri build 仍等 16 GB+ RAM 机器。
 - 参考项目：`D:\EdgeDownload\oj_helper-main.zip`（只参考产品边界，不复制代码或素材）
 - 旧项目稳定基线：提交 `15bd72d`
 
@@ -371,7 +371,8 @@ src-tauri/
   - 阻塞：安装测试、升级测试和离线测试均依赖 `tauri build` 产出 NSIS 安装包，仍阻塞于 P1-06（release 链接 OOM，需 16GB+ RAM）。
 - [x] **P7-05** 生成发布说明和已知限制。
   - 结果：新增 `RELEASE_NOTES.md`，列出 v0.1.0 功能、技术栈、已知限制和旧版归档信息。
-- [-] **P7-06** 创建桌面版正式标签。
+- [x] **P7-06** 创建桌面版正式标签。
+  - 结果：提交 `e5e05e0`，创建附注标签 `desktop-v1.0`，指向当前桌面版重构完成状态。
 
 最终门禁：lint、typecheck、unit、integration、E2E、Tauri build 全部通过；工作区无意外文件；旧版本可由标签恢复。
 
@@ -444,10 +445,13 @@ src-tauri/
 
 ## 9. 变更记录
 
-| 日期       | 版本 | 变更                 | 影响                                                                                                                  |
-| ---------- | ---- | -------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| 2026-07-28 | v1   | 建立初始执行计划     | 确定 Tauri 本地优先重构路线与 P0-P7 任务                                                                              |
-| 2026-07-29 | v2   | P7 提前于 P1-06 执行 | 本机内存硬限制无法跑 `tauri build`；经用户确认以 `tauri dev` 验收为准，先推进 P7 旧代码退场，P1-06 仍按原解除条件挂起 |
+| 日期       | 版本 | 变更                          | 影响                                                                                                                                                                                                                                                                                                                                |
+| ---------- | ---- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-07-28 | v1   | 建立初始执行计划              | 确定 Tauri 本地优先重构路线与 P0-P7 任务                                                                                                                                                                                                                                                                                            |
+| 2026-07-29 | v2   | P7 提前于 P1-06 执行          | 本机内存硬限制无法跑 `tauri build`；经用户确认以 `tauri dev` 验收为准，先推进 P7 旧代码退场，P1-06 仍按原解除条件挂起                                                                                                                                                                                                               |
+| 2026-07-31 | v2   | 增加网页版比赛同步调试链路    | 浏览器默认使用原生 fetch；Vite dev/preview 代理 AtCoder、AtCoder Problems 和牛客；Tauri 仍使用 HTTP 插件                                                                                                                                                                                                                            |
+| 2026-07-31 | v2   | UI v2 重设计 + 合并 Rating 图 | 设计 token（@theme inline + 半径/阴影/状态色/Geist 字体）；抽取 Chip/SegmentedControl/Card/PageHeader 原语；全页面重构；三平台 Rating 合并为一张 CF 风格段位色带图（`combinedRatingChart.ts` + `CombinedRatingChart.tsx`，删除 `RatingHistoryChart.tsx`）；修复比赛页筛选 hidden-Set 联动 bug；顶栏改真实存储模式指示；门禁 157/157 |
+| 2026-07-31 | v2   | UI v3–v5 三轮重设计           | 导航 比赛/数据/练习/收藏 + 设置抽屉；热力图/题目列表/图表化统计；机甲白绿黑 token；牛客 rating 解析修复（昵称与时间戳）；全站文案与紧凑化                                                                                                                                                                                           |
 
 ## 10. 下一次直接执行
 
@@ -458,3 +462,24 @@ src-tauri/
 **P1-06 阻塞**：`tauri build` release 链接阶段 OOM（本机内存不足）。解除：在 16 GB+ RAM 的 Windows 机器上执行 `npx tauri build`，产出 NSIS 安装包并验证安装/启动/卸载。
 
 **P1-06 解锁后继续**：P6-01 通知弹出验收 → P6-02~P6-06 → P7 旧架构退场。
+
+## 11. 网页版调试与重新打包
+
+- 网页调试入口：`npm run dev`，打开 `http://127.0.0.1:1420/#/contests`。
+- Vite 开发/预览服务提供 `/__oj_proxy/atcoder`、`/__oj_proxy/kenkoooo` 和 `/__oj_proxy/nowcoder` 三个本地代理，解决 AtCoder、AtCoder Problems 和牛客的浏览器 CORS 限制；牛客代理会移除 `Origin`/`Referer`，避免接口对浏览器来源返回 `forbid`。代理仅用于本地网页调试，不会进入正式桌面包。
+- `src/infrastructure/http/client.ts` 会按运行环境选择请求实现：Tauri v2 检测到 `__TAURI_INTERNALS__` 或 `__TAURI__` 时使用 `tauriFetch`；普通浏览器使用原生 `window.fetch`，并在本地 Vite 服务上将上述三个域名改写到代理路径。
+- 牛客赛程查询会覆盖 `from` 到 `to` 涉及的全部月份，合并重复记录并按时间范围过滤，避免月底查询漏掉下个月的比赛。
+- 仅修改 React/TypeScript/CSS 或 Vite 网页调试配置时，`npm run dev` 会热更新，不需要重新打包安装包。
+- 修改 `src-tauri/`、桌面权限、Rust 插件、生产构建配置或准备发布新版本时，需要重新执行 `npm run build:desktop`；当前该命令仍受 release 链接阶段内存不足影响。
+
+## 12. 已知问题与下次对接
+
+- **P1-06**：`tauri build` release 链接 OOM，需 16GB+ RAM 机器；`src-tauri/Cargo.toml` release `opt-level=0` 为临时妥协，打包前应恢复优化等级。
+- **P6 未完**：原生通知弹出验收（P6-01）、托盘/开机自启/自动更新/干净环境安装（P6-02~06）。
+- **安全**：`tauri.conf.json` `csp: null`；opener capability 无 URL scope（仅 JS 侧限 http/https）；ESLint 无 import 边界规则。
+- **牛客**：rating 解析两处修复已过单测，但需真实 UID 在页面验证曲线；profile 为 HTML 解析，牛客改版即碎，建议后续寻找 JSON 接口。
+- **UI v3–v5 验收范围**：仅在浏览器（Vite dev）验收，Tauri 桌面端（`npm run dev:desktop`）未跑过本轮回归。
+- **硬编码同步点**：`CombinedRatingChart` 的 `SURFACE_HEX` 圆点填充色为硬编码，需与 `index.css` 主题 surface 手动同步。
+- **未提交变更**：全部改动未 commit（UI v2 起累积），提交时建议按 代理链路/合并图/UI 重构/牛客修复/文档 拆分。
+- **格式化缺口**：`src/lib/**` 不在 package.json 的 prettier format 清单中（历史缺口）。
+- **设置入口**：桌面端在左侧栏底部，移动端在顶栏齿轮（两处都调 `uiStore.openSettings`）。

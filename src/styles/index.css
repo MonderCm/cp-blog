@@ -1,21 +1,63 @@
 @import "tailwindcss";
+@import "@fontsource-variable/geist";
 
 :root,
 :root[data-theme="light"] {
-  --background: #faf9f5;
+  --background: #fafbfa;
   --surface: #ffffff;
-  --surface-muted: #f2f0ea;
-  --surface-hover: #e9e6df;
-  --border: #ddd9cf;
-  --border-strong: #c5c0b5;
-  --text-primary: #24231f;
-  --text-secondary: #605d55;
-  --text-tertiary: #89857c;
-  --accent: #c76243;
-  --accent-hover: #b75639;
-  --accent-text: #a64930;
-  --accent-contrast: #fffaf5;
-  font-family: Geist, "Segoe UI", sans-serif;
+  --surface-muted: #f2f5f3;
+  --surface-hover: #e8eeea;
+  --border: #e2e8e4;
+  --border-strong: #c7d2cb;
+  --text-primary: #0c0f0d;
+  --text-secondary: #4b5550;
+  --text-tertiary: #8a948e;
+  --accent: #059669;
+  --accent-hover: #047857;
+  --accent-text: #047857;
+  --accent-contrast: #ffffff;
+  --accent-soft: #e3f4ec;
+  --accent-glow: rgb(5 150 105 / 0.25);
+  --success: #16a34a;
+  --success-soft: #e7f6ec;
+  --warning: #d97706;
+  --warning-soft: #fdf1de;
+  --danger: #dc2626;
+  --danger-soft: #fdeaea;
+  /* 平台品牌色:CF 靛蓝 / AtCoder 祖母绿 / 牛客 琥珀,text 变体保证正文对比度 */
+  --platform-cf: #6366f1;
+  --platform-cf-text: #4f52d6;
+  --platform-cf-soft: #eceafb;
+  --platform-atc: #10b981;
+  --platform-atc-text: #0e8a66;
+  --platform-atc-soft: #e2f4ec;
+  --platform-nc: #f59e0b;
+  --platform-nc-text: #a86a05;
+  --platform-nc-soft: #fbeed7;
+  /* 分层渐变背景:双绿极淡光晕叠在冷白底上,机甲感但不抢戏 */
+  --app-backdrop:
+    radial-gradient(
+      1100px 620px at -6% -12%,
+      rgb(5 150 105 / 0.045),
+      transparent 60%
+    ),
+    radial-gradient(
+      900px 520px at 106% -10%,
+      rgb(52 211 153 / 0.04),
+      transparent 55%
+    ),
+    var(--background);
+  --heatmap-bg: rgb(12 15 13 / 0.04);
+  --heat-ring: rgb(12 15 13 / 0.35);
+  --heat-level-0: #ebedf0;
+  --elevation-1: 0 1px 2px rgb(23 24 28 / 0.05);
+  --elevation-2:
+    0 1px 3px rgb(23 24 28 / 0.05), 0 3px 10px rgb(23 24 28 / 0.05);
+  --elevation-3:
+    0 2px 6px rgb(23 24 28 / 0.07), 0 10px 28px rgb(23 24 28 / 0.08);
+  font-family:
+    "Geist Variable", Geist, "Segoe UI", "PingFang SC", "Microsoft YaHei",
+    sans-serif;
   color: var(--text-primary);
   background: var(--background);
   font-synthesis: none;
@@ -23,19 +65,139 @@
 }
 
 :root[data-theme="dark"] {
-  --background: #141413;
-  --surface: #1d1c1a;
-  --surface-muted: #191816;
-  --surface-hover: #282622;
-  --border: #302e29;
-  --border-strong: #47433c;
-  --text-primary: #f3f1ea;
-  --text-secondary: #b0aca2;
-  --text-tertiary: #77736b;
-  --accent: #d97757;
-  --accent-hover: #e08465;
-  --accent-text: #e79276;
-  --accent-contrast: #1c110c;
+  --background: #0d0f0e;
+  --surface: #151817;
+  --surface-muted: #111413;
+  --surface-hover: #1d2420;
+  --border: #262b28;
+  --border-strong: #39423d;
+  --text-primary: #eef2ef;
+  --text-secondary: #a3aea7;
+  --text-tertiary: #6a746e;
+  --accent: #34d399;
+  --accent-hover: #4ade9d;
+  --accent-text: #6ee7b7;
+  --accent-contrast: #062a1c;
+  --accent-soft: #0f2a1e;
+  --accent-glow: rgb(52 211 153 / 0.3);
+  --success: #4ade80;
+  --success-soft: #14291c;
+  --warning: #fbbf24;
+  --warning-soft: #2c2411;
+  --danger: #f87171;
+  --danger-soft: #321b1b;
+  --platform-cf: #818cf8;
+  --platform-cf-text: #a5adfb;
+  --platform-cf-soft: #26263e;
+  --platform-atc: #34d399;
+  --platform-atc-text: #6ee7b7;
+  --platform-atc-soft: #16352b;
+  --platform-nc: #fbbf24;
+  --platform-nc-text: #fcd34d;
+  --platform-nc-soft: #372a14;
+  --app-backdrop:
+    radial-gradient(
+      1100px 620px at -6% -12%,
+      rgb(52 211 153 / 0.05),
+      transparent 60%
+    ),
+    radial-gradient(
+      900px 520px at 106% -10%,
+      rgb(16 185 129 / 0.04),
+      transparent 55%
+    ),
+    var(--background);
+  --heatmap-bg: rgb(238 242 239 / 0.045);
+  --heat-ring: rgb(238 242 239 / 0.45);
+  --heat-level-0: #222724;
+  --elevation-1: 0 1px 2px rgb(0 0 0 / 0.35);
+  --elevation-2: 0 1px 3px rgb(0 0 0 / 0.4), 0 3px 10px rgb(0 0 0 / 0.35);
+  --elevation-3: 0 2px 6px rgb(0 0 0 / 0.45), 0 10px 28px rgb(0 0 0 / 0.4);
+}
+
+/*
+ * 把运行时主题变量映射成 Tailwind utility(bg-surface / text-secondary /
+ * rounded-lg / shadow-xs …)。inline 模式直接输出 var(),[data-theme] 切换
+ * 依旧生效;半径与阴影刻度同时覆盖 Tailwind 默认值,全应用统一。
+ */
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-hover: var(--surface-hover);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-primary: var(--text-primary);
+  --color-secondary: var(--text-secondary);
+  --color-tertiary: var(--text-tertiary);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-text: var(--accent-text);
+  --color-accent-contrast: var(--accent-contrast);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-cf: var(--platform-cf);
+  --color-cf-text: var(--platform-cf-text);
+  --color-cf-soft: var(--platform-cf-soft);
+  --color-atc: var(--platform-atc);
+  --color-atc-text: var(--platform-atc-text);
+  --color-atc-soft: var(--platform-atc-soft);
+  --color-nc: var(--platform-nc);
+  --color-nc-text: var(--platform-nc-text);
+  --color-nc-soft: var(--platform-nc-soft);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --shadow-xs: var(--elevation-1);
+  --shadow-sm: var(--elevation-2);
+  --shadow-md: var(--elevation-3);
+  --ease-soft: cubic-bezier(0.2, 0, 0, 1);
+  --animate-fade-in: fade-in 0.22s var(--ease-soft) both;
+  --animate-drawer-in: drawer-in 0.26s var(--ease-soft) both;
+}
+
+@keyframes drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes cell-pulse {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.heatmap-cell:hover {
+  animation: cell-pulse 1s ease-in-out infinite;
+}
+
+.heatmap-cell-active:hover {
+  box-shadow: 0 0 0 1.5px var(--heat-ring);
 }
 
 * {
@@ -51,7 +213,8 @@ body {
   min-width: 320px;
   min-height: 100dvh;
   margin: 0;
-  background: var(--background);
+  background: var(--app-backdrop);
+  background-attachment: fixed;
 }
 
 button,

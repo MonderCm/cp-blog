@@ -12,7 +12,11 @@ const {
 } = require("../.test-dist/features/submissions/submissionSync.js");
 const {
   buildDailyHeatmap,
+  buildDailyProblemMap,
   buildDifficultyBuckets,
+  buildDifficultySolveStats,
+  buildProblemLog,
+  buildProblemVerdictBreakdown,
   buildTagStats,
   buildVerdictBreakdown,
   countAccepted,
@@ -263,6 +267,103 @@ test("buildDailyHeatmap 补零并按日计数", () => {
   ]);
 });
 
+test("buildDailyProblemMap 按上海日期分组且同日同题去重", () => {
+  const submissions = [
+    submission("codeforces", "1", {
+      problemId: "A",
+      submittedAt: "2026-07-28T01:00:00.000Z",
+    }),
+    submission("codeforces", "2", {
+      problemId: "A",
+      submittedAt: "2026-07-28T02:00:00.000Z",
+    }),
+    submission("codeforces", "3", {
+      problemId: "B",
+      verdict: "wrong_answer",
+      submittedAt: "2026-07-28T03:00:00.000Z",
+    }),
+    submission("codeforces", "4", {
+      problemId: "C",
+      problemName: null,
+      submittedAt: "2026-07-30T17:00:00.000Z",
+    }),
+    submission("codeforces", "5", {
+      problemId: "D",
+      submittedAt: "not-a-date",
+    }),
+  ];
+
+  const map = buildDailyProblemMap(submissions);
+
+  assert.deepEqual(Object.keys(map).sort(), ["2026-07-28", "2026-07-31"]);
+  assert.deepEqual(
+    map["2026-07-28"],
+    [
+      {
+        id: "codeforces:A",
+        platform: "codeforces",
+        name: "Problem",
+        url: "https://example.com/codeforces/1",
+        score: null,
+      },
+    ],
+    "同日同题只保留首次出现",
+  );
+  assert.deepEqual(
+    map["2026-07-31"],
+    [
+      {
+        id: "codeforces:C",
+        platform: "codeforces",
+        name: "C",
+        url: "https://example.com/codeforces/4",
+        score: null,
+      },
+    ],
+    "UTC 17:00 归入上海次日；name 回退到 problemId",
+  );
+});
+
+test("buildProblemVerdictBreakdown 每题只计最新一次提交的判定", () => {
+  const submissions = [
+    submission("codeforces", "1", {
+      problemId: "A",
+      verdict: "wrong_answer",
+      submittedAt: "2026-07-28T10:00:00.000Z",
+    }),
+    submission("codeforces", "2", {
+      problemId: "A",
+      verdict: "accepted",
+      submittedAt: "2026-07-28T11:00:00.000Z",
+    }),
+    submission("codeforces", "4", {
+      problemId: "B",
+      verdict: "wrong_answer",
+      submittedAt: "2026-07-28T12:00:00.000Z",
+    }),
+    submission("codeforces", "3", {
+      problemId: "B",
+      verdict: "accepted",
+      submittedAt: "2026-07-28T09:00:00.000Z",
+    }),
+  ];
+
+  assert.deepEqual(
+    buildProblemVerdictBreakdown(submissions),
+    {
+      accepted: 1,
+      wrong_answer: 1,
+      time_limit: 0,
+      memory_limit: 0,
+      runtime_error: 0,
+      compile_error: 0,
+      pending: 0,
+      other: 0,
+    },
+    "乱序输入仍按时间戳取最新判定；所有键均存在",
+  );
+});
+
 test("buildVerdictBreakdown 覆盖全部 verdict 键", () => {
   const submissions = [
     submission("codeforces", "1"),
@@ -317,5 +418,121 @@ test("buildDifficultyBuckets 仅 AC 去重且跳过 null 难度", () => {
   assert.deepEqual(buildDifficultyBuckets(submissions), [
     { from: 800, to: 1200, count: 1 },
     { from: 1200, to: 1600, count: 1 },
+  ]);
+});
+
+test("buildDifficultySolveStats 区分 solved/attempted 且补齐空桶", () => {
+  const submissions = [
+    submission("codeforces", "1", { problemId: "A", difficulty: 850 }),
+    submission("codeforces", "2", {
+      problemId: "A",
+      difficulty: 850,
+      verdict: "wrong_answer",
+    }),
+    submission("codeforces", "3", { problemId: "A", difficulty: 850 }),
+    submission("codeforces", "4", {
+      problemId: "B",
+      difficulty: 1150,
+      verdict: "wrong_answer",
+    }),
+    submission("codeforces", "5", { problemId: "C", difficulty: null }),
+    submission("codeforces", "6", { problemId: "D", difficulty: 0 }),
+  ];
+
+  assert.deepEqual(
+    buildDifficultySolveStats(submissions),
+    [
+      { bucket: 800, solved: 1, attempted: 0 },
+      { bucket: 900, solved: 0, attempted: 0 },
+      { bucket: 1000, solved: 0, attempted: 0 },
+      { bucket: 1100, solved: 0, attempted: 1 },
+    ],
+    "同题多次提交只计一次；曾 AC 计 solved，仅 WA 计 attempted；null/<=0 难度跳过；空桶补零",
+  );
+  assert.deepEqual(buildDifficultySolveStats([]), []);
+});
+
+test("buildProblemLog AC 优先于更晚的 WA，两次 AC 取较晚者", () => {
+  const submissions = [
+    submission("codeforces", "1", {
+      problemId: "A",
+      submittedAt: "2026-07-28T10:00:00.000Z",
+    }),
+    submission("codeforces", "2", {
+      problemId: "A",
+      verdict: "wrong_answer",
+      difficulty: 1400,
+      submittedAt: "2026-07-28T12:00:00.000Z",
+    }),
+    submission("codeforces", "3", {
+      problemId: "B",
+      submittedAt: "2026-07-28T09:00:00.000Z",
+    }),
+    submission("codeforces", "4", {
+      problemId: "B",
+      submittedAt: "2026-07-28T11:00:00.000Z",
+    }),
+  ];
+
+  const [day] = buildProblemLog(submissions);
+
+  const a = day.problems.find((p) => p.problemId === "A");
+  assert.equal(a.verdict, "accepted", "更晚的 WA 不覆盖 AC");
+  assert.equal(a.submittedAt, "2026-07-28T10:00:00.000Z");
+  assert.equal(
+    a.difficulty,
+    1400,
+    "难度回退到全部提交中首个非空值（含未被选中的提交）",
+  );
+  const b = day.problems.find((p) => p.problemId === "B");
+  assert.equal(b.submittedAt, "2026-07-28T11:00:00.000Z", "两次 AC 取较晚者");
+  assert.equal(b.difficulty, null, "全部提交难度为空则为 null");
+});
+
+test("buildProblemLog 按上海日期降序分组，日内按时间降序", () => {
+  const submissions = [
+    submission("codeforces", "1", {
+      problemId: "A",
+      submittedAt: "2026-07-27T10:00:00.000Z",
+    }),
+    submission("codeforces", "2", {
+      problemId: "B",
+      difficulty: 800,
+      submittedAt: "2026-07-28T17:00:00.000Z",
+    }),
+    submission("codeforces", "3", {
+      problemId: "C",
+      submittedAt: "2026-07-27T12:00:00.000Z",
+    }),
+    submission("codeforces", "4", {
+      problemId: "D",
+      submittedAt: "not-a-date",
+    }),
+  ];
+
+  const log = buildProblemLog(submissions);
+
+  assert.deepEqual(
+    log.map((d) => d.date),
+    ["2026-07-29", "2026-07-27"],
+    "UTC 17:00 归入上海次日；无效日期的题整体丢弃",
+  );
+  assert.deepEqual(
+    log[1].problems.map((p) => p.problemId),
+    ["C", "A"],
+    "日内按提交时间降序",
+  );
+  assert.deepEqual(log[0].problems, [
+    {
+      key: "codeforces:B",
+      platform: "codeforces",
+      problemId: "B",
+      name: "Problem",
+      url: "https://example.com/codeforces/2",
+      score: null,
+      difficulty: 800,
+      verdict: "accepted",
+      submittedAt: "2026-07-28T17:00:00.000Z",
+    },
   ]);
 });

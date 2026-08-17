@@ -4,26 +4,25 @@ import type { PlatformId } from "../domain";
 import { useSettings } from "../features/settings/useSettings";
 import { useRatings } from "../features/ratings/useRatings";
 import { useSubmissions } from "../features/submissions/useSubmissions";
+import { hasDrawableHistory } from "../features/ratings/ratingChart";
+import { getRankColor } from "../lib/rank-color";
+import { useUiStore } from "../app/store/uiStore";
 import { Button } from "../components/ui/Button";
+import { Card } from "../components/ui/Card";
+import { PageHeader } from "../components/ui/PageHeader";
+import { PLATFORM_UI } from "../components/ui/PlatformBadge";
 import { StatePanel } from "../components/ui/StatePanel";
-import { PracticeStats } from "../components/stats/PracticeStats";
-import { RecentSubmissions } from "../components/stats/RecentSubmissions";
+import { PracticeCharts } from "../components/stats/PracticeStats";
 
 /**
  * recharts is heavy; loading the chart lazily keeps it (and recharts) out of
  * the main bundle so the other pages stay light.
  */
-const RatingHistoryChart = lazy(() =>
-  import("../components/charts/RatingHistoryChart").then((module) => ({
-    default: module.RatingHistoryChart,
+const CombinedRatingChart = lazy(() =>
+  import("../components/charts/CombinedRatingChart").then((module) => ({
+    default: module.CombinedRatingChart,
   })),
 );
-
-const PLATFORM_LABELS: Record<PlatformId, string> = {
-  codeforces: "Codeforces",
-  atcoder: "AtCoder",
-  nowcoder: "牛客",
-};
 
 const PLATFORM_ORDER: PlatformId[] = ["codeforces", "atcoder", "nowcoder"];
 
@@ -31,13 +30,11 @@ function formatRating(value: number | null): string {
   return value === null ? "—" : String(value);
 }
 
-function formatRank(value: string | null): string {
-  return value === null || value === "" ? "—" : value;
-}
-
 export function DashboardPage() {
   const { settings } = useSettings();
+  const openSettings = useUiStore((state) => state.openSettings);
   const {
+    ratings,
     platforms,
     syncedAt,
     hasFailure,
@@ -71,121 +68,132 @@ export function DashboardPage() {
 
   if (isLoading && syncedAt === null) {
     return (
-      <main className="mx-auto w-full max-w-3xl">
+      <main className="mx-auto w-full max-w-4xl">
         <Header />
-        <div className="mt-10 space-y-4">
+        <div className="mt-10 grid gap-3 sm:grid-cols-3">
           {PLATFORM_ORDER.map((platform) => (
             <div
               key={platform}
-              className="h-28 animate-pulse rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)]"
+              className="h-32 animate-pulse rounded-xl border border-border bg-surface-muted"
             />
           ))}
         </div>
+        <div className="mt-3 h-80 animate-pulse rounded-xl border border-border bg-surface-muted" />
       </main>
     );
   }
 
   if (platforms.length === 0) {
     return (
-      <main className="mx-auto w-full max-w-3xl">
+      <main className="mx-auto w-full max-w-4xl">
         <Header />
         <div className="mt-10">
           <StatePanel
             eyebrow="还没有可展示的数据"
-            title="先在设置里配置平台 Handle"
-            description="在「应用设置」中为已启用的平台填写 Handle，这里就会展示对应的 Rating 概览。所有数据只保存在本机。"
-            actionLabel="前往设置"
-            onAction={() => {
-              window.location.hash = "#/settings";
-            }}
+            title="先配置平台 Handle"
+            description="在设置里为平台填写 Handle，这里就会展示对应的 Rating 概览。所有数据只保存在本机。"
+            actionLabel="打开设置"
+            onAction={openSettings}
           />
         </div>
       </main>
     );
   }
 
+  const showChart = ratings.some(hasDrawableHistory);
+
   return (
-    <main className="mx-auto w-full max-w-3xl">
+    <main className="mx-auto w-full max-w-4xl">
       <Header />
 
       {hasFailure ? (
-        <div className="mt-6 flex items-center justify-between gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] px-5 py-4">
-          <p className="text-sm text-[var(--text-secondary)]">
+        <Card className="mt-6 flex items-center justify-between gap-4 bg-surface-muted px-4 py-3">
+          <p className="text-sm text-secondary">
             部分平台同步失败，可单独重试。
           </p>
           <Button variant="secondary" onClick={() => refetch()}>
             全部重新同步
           </Button>
-        </div>
+        </Card>
       ) : null}
 
-      <section className="mt-6 divide-y divide-[var(--border)] rounded-2xl border border-[var(--border)]">
+      <section
+        aria-label="平台 Rating 概览"
+        className="mt-6 grid gap-3 sm:grid-cols-3"
+      >
         {platforms.map((entry) => {
-          const label = PLATFORM_LABELS[entry.platform];
+          const ui = PLATFORM_UI[entry.platform];
 
           if (entry.status === "success" && entry.rating) {
+            const rankColor = getRankColor(
+              entry.platform,
+              entry.rating.current,
+            );
             return (
-              <article key={entry.platform} className="px-5 py-5">
-                <div className="flex items-baseline justify-between gap-4">
-                  <p className="text-sm text-[var(--text-primary)]">{label}</p>
-                  <p className="truncate text-xs text-[var(--text-tertiary)]">
-                    {entry.rating.identity.handle}
+              <Card
+                as="article"
+                key={entry.platform}
+                className="relative overflow-hidden px-4 py-3"
+              >
+                <span
+                  className={`absolute inset-x-0 top-0 h-[3px] ${ui.bar}`}
+                />
+                <div className="flex items-center gap-2">
+                  <span className={`size-2 rounded-full ${ui.dot}`} />
+                  <p className="text-sm font-medium text-primary">{ui.label}</p>
+                  <p className="min-w-0 truncate font-mono text-xs text-tertiary">
+                    @{entry.rating.identity.handle}
                   </p>
                 </div>
-                <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
-                  <Stat
-                    label="当前 Rating"
-                    value={formatRating(entry.rating.current)}
-                  />
-                  <Stat
-                    label="最高 Rating"
-                    value={formatRating(entry.rating.maximum)}
-                  />
-                  <Stat
-                    label="当前段位"
-                    value={formatRank(entry.rating.rankLabel)}
-                  />
-                  <Stat
-                    label="最高段位"
-                    value={formatRank(entry.rating.maxRankLabel)}
-                  />
-                </div>
-                <Suspense
-                  fallback={
-                    <div className="mt-4 h-40 w-full animate-pulse rounded-xl bg-[var(--surface-muted)]" />
-                  }
+                <p
+                  className={`mt-3 text-2xl font-semibold tabular-nums tracking-tight ${ui.text}`}
                 >
-                  <RatingHistoryChart history={entry.rating.history} />
-                </Suspense>
-              </article>
+                  {formatRating(entry.rating.current)}
+                </p>
+                <p
+                  className={
+                    rankColor
+                      ? "mt-1 text-xs font-medium"
+                      : "mt-1 text-xs text-secondary"
+                  }
+                  style={rankColor ? { color: rankColor } : undefined}
+                >
+                  {entry.rating.rankLabel || "—"}
+                </p>
+                <p className="mt-2 text-xs text-tertiary">
+                  最高 {formatRating(entry.rating.maximum)}
+                  {entry.rating.maxRankLabel
+                    ? ` · ${entry.rating.maxRankLabel}`
+                    : ""}
+                </p>
+              </Card>
             );
           }
 
           if (entry.status === "failed") {
             return (
-              <article
+              <Card
+                as="article"
                 key={entry.platform}
-                className="flex items-start justify-between gap-4 px-5 py-5"
+                className="relative overflow-hidden px-4 py-3"
               >
-                <div className="min-w-0">
-                  <p className="text-sm text-[var(--text-primary)]">{label}</p>
-                  <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                    {entry.error?.message ?? "同步失败，请稍后重试。"}
-                  </p>
-                  {entry.error?.retryable ? (
-                    <p className="mt-1 text-xs text-[var(--text-tertiary)]">
-                      该错误可重试。
-                    </p>
-                  ) : null}
-                </div>
+                <span
+                  className={`absolute inset-x-0 top-0 h-[3px] ${ui.bar}`}
+                />
+                <p className="text-sm font-medium text-primary">{ui.label}</p>
+                <p className="mt-2 text-sm text-secondary">
+                  {entry.error?.message ?? "同步失败，请稍后重试。"}
+                </p>
                 <Button
+                  size="sm"
                   variant="secondary"
+                  className="mt-3"
                   disabled={retrying.has(entry.platform)}
                   onClick={() => retryPlatform(entry.platform)}
                 >
                   {retrying.has(entry.platform) ? "重试中…" : "重试"}
                 </Button>
-              </article>
+              </Card>
             );
           }
 
@@ -194,51 +202,42 @@ export function DashboardPage() {
               ? "该平台暂不支持 Rating 查询。"
               : "该平台尚未配置 Handle。";
           return (
-            <article key={entry.platform} className="px-5 py-5">
-              <p className="text-sm text-[var(--text-primary)]">{label}</p>
-              <p className="mt-2 text-sm text-[var(--text-tertiary)]">
-                {message}
-              </p>
-            </article>
+            <Card
+              as="article"
+              key={entry.platform}
+              className="relative overflow-hidden px-4 py-3"
+            >
+              <span className={`absolute inset-x-0 top-0 h-[3px] ${ui.bar}`} />
+              <p className="text-sm font-medium text-primary">{ui.label}</p>
+              <p className="mt-2 text-sm text-tertiary">{message}</p>
+            </Card>
           );
         })}
       </section>
 
+      {showChart ? (
+        <Card className="mt-3 px-4 py-3">
+          <p className="text-sm text-secondary">Rating 变化曲线</p>
+          <div className="mt-3">
+            <Suspense
+              fallback={
+                <div className="h-72 w-full animate-pulse rounded-lg bg-surface-muted sm:h-80" />
+              }
+            >
+              <CombinedRatingChart summaries={ratings} />
+            </Suspense>
+          </div>
+        </Card>
+      ) : null}
+
       {syncedAt ? (
-        <p className="mt-6 text-xs text-[var(--text-tertiary)]">
+        <p className="mt-6 text-xs text-tertiary">
           最后同步：{new Date(syncedAt).toLocaleString()}
         </p>
       ) : null}
 
-      {submissionsResult.hasFailure ? (
-        <div className="mt-10 flex items-center justify-between gap-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] px-5 py-4">
-          <p className="text-sm text-[var(--text-secondary)]">
-            部分平台的提交同步失败，统计基于本地已缓存的提交。
-          </p>
-          <Button
-            variant="secondary"
-            disabled={submissionsResult.isFetching}
-            onClick={() => submissionsResult.refetch()}
-          >
-            {submissionsResult.isFetching ? "同步中…" : "重新同步提交"}
-          </Button>
-        </div>
-      ) : null}
-
       {submissionsResult.submissions.length > 0 ? (
-        <>
-          <PracticeStats submissions={submissionsResult.submissions} />
-          <RecentSubmissions submissions={submissionsResult.submissions} />
-        </>
-      ) : submissionsResult.hasAnySuccess ? (
-        <section aria-label="练习统计" className="mt-10">
-          <h2 className="text-xl tracking-tight text-[var(--text-primary)]">
-            练习统计
-          </h2>
-          <p className="mt-3 text-sm text-[var(--text-tertiary)]">
-            暂无提交记录，先去平台上提交一发吧。
-          </p>
-        </section>
+        <PracticeCharts submissions={submissionsResult.submissions} />
       ) : null}
     </main>
   );
@@ -246,26 +245,10 @@ export function DashboardPage() {
 
 function Header() {
   return (
-    <>
-      <p className="text-sm text-[var(--accent-text)]">数据工作台</p>
-      <h1 className="mt-4 text-4xl tracking-tighter text-[var(--text-primary)] sm:text-5xl">
-        Profile / Rating 概览
-      </h1>
-      <p className="mt-4 max-w-[62ch] text-base leading-relaxed text-[var(--text-secondary)]">
-        汇总各平台的当前 Rating、最高 Rating
-        与段位。单个平台失败只会影响其自身卡片，不阻断其他平台。
-      </p>
-    </>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <p className="text-xs text-[var(--text-tertiary)]">{label}</p>
-      <p className="mt-1 text-2xl tabular-nums tracking-tight text-[var(--text-primary)]">
-        {value}
-      </p>
-    </div>
+    <PageHeader
+      eyebrow="Data"
+      title="数据总览"
+      description="三个平台的 Rating 走势与做题画像。"
+    />
   );
 }

@@ -3,7 +3,7 @@ import type { SettingsRepository } from "./repository";
 import { LocalSettingsRepository } from "./localSettingsRepository";
 import { SqliteSettingsRepository } from "../../infrastructure/repositories/sqliteSettingsRepository";
 
-function isTauriRuntime(): boolean {
+export function isTauriRuntime(): boolean {
   if (typeof window === "undefined") return false;
   const internals = (window as unknown as Record<string, unknown>)[
     "__TAURI_INTERNALS__"

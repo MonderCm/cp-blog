@@ -112,3 +112,104 @@ test("超时和外部取消拥有不同错误码", async () => {
   assert.equal(cancelled.error.code, "cancelled");
   assert.equal(cancelled.error.retryable, false);
 });
+
+test("浏览器默认 fetch 在本地开发服务中使用平台代理", async () => {
+  const previousWindow = globalThis.window;
+  const calls = [];
+  const nativeFetch = async (input) => {
+    calls.push(String(input));
+    return new Response("{}", { status: 200 });
+  };
+  globalThis.window = {
+    fetch: nativeFetch,
+    location: new URL("http://127.0.0.1:1420/"),
+  };
+
+  try {
+    const client = new HttpClient({ retries: 0 });
+    const result = await client.request(
+      "https://atcoder.jp/contests/",
+      requestOptions(),
+    );
+    assert.equal(result.ok, true);
+    assert.deepEqual(calls, [
+      "http://127.0.0.1:1420/__oj_proxy/atcoder/contests/",
+    ]);
+  } finally {
+    globalThis.window = previousWindow;
+  }
+});
+
+test("本地开发代理覆盖 AtCoder Problems 和牛客", async () => {
+  const previousWindow = globalThis.window;
+  const calls = [];
+  globalThis.window = {
+    fetch: async (input) => {
+      calls.push(String(input));
+      return new Response("{}", { status: 200 });
+    },
+    location: new URL("http://localhost:1421/"),
+  };
+
+  try {
+    const client = new HttpClient({ retries: 0 });
+    await client.request(
+      "https://kenkoooo.com/atcoder/resources/problems.json",
+      requestOptions(),
+    );
+    await client.request(
+      "https://ac.nowcoder.com/acm/calendar/contest?token=&month=2026-07",
+      requestOptions(),
+    );
+    assert.deepEqual(calls, [
+      "http://localhost:1421/__oj_proxy/kenkoooo/atcoder/resources/problems.json",
+      "http://localhost:1421/__oj_proxy/nowcoder/acm/calendar/contest?token=&month=2026-07",
+    ]);
+  } finally {
+    globalThis.window = previousWindow;
+  }
+});
+
+test("Tauri v2 运行时继续使用 tauriFetch", async () => {
+  const previousWindow = globalThis.window;
+  const commands = [];
+  let nativeFetchCalls = 0;
+  globalThis.window = {
+    fetch: async () => {
+      nativeFetchCalls += 1;
+      return new Response("{}", { status: 200 });
+    },
+    __TAURI_INTERNALS__: {
+      invoke: async (command) => {
+        commands.push(command);
+        if (command === "plugin:http|fetch") return 1;
+        if (command === "plugin:http|fetch_send") {
+          return {
+            status: 200,
+            statusText: "OK",
+            url: "https://atcoder.jp/contests/",
+            headers: [],
+            rid: 2,
+          };
+        }
+        return null;
+      },
+    },
+  };
+
+  try {
+    const client = new HttpClient({ retries: 0 });
+    const result = await client.request(
+      "https://atcoder.jp/contests/",
+      requestOptions(),
+    );
+    assert.equal(result.ok, true);
+    assert.equal(nativeFetchCalls, 0);
+    assert.deepEqual(commands.slice(0, 2), [
+      "plugin:http|fetch",
+      "plugin:http|fetch_send",
+    ]);
+  } finally {
+    globalThis.window = previousWindow;
+  }
+});

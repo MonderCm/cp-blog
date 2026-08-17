@@ -1,4 +1,6 @@
 import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { StatePanel } from "@/components/ui/StatePanel";
 import { openContest } from "@/features/contests/openContest";
 import {
@@ -16,8 +18,8 @@ export function FavoritesPage() {
     return (
       <StatePanel
         eyebrow="加载中"
-        title="正在读取本地收藏"
-        description="收藏数据只保存在本机，不会上传到任何服务器。"
+        title="正在读取收藏"
+        description="收藏只存在本机，不会上传。"
       />
     );
   }
@@ -41,46 +43,42 @@ export function FavoritesPage() {
       aria-labelledby="favorites-title"
       className="mx-auto w-full max-w-4xl"
     >
-      <div>
-        <p className="text-sm text-[var(--accent-text)]">收藏</p>
-        <h1
-          id="favorites-title"
-          className="mt-3 text-4xl tracking-tighter text-[var(--text-primary)] sm:text-5xl"
-        >
-          本地收藏
-        </h1>
-        <p className="mt-3 text-xs text-[var(--text-tertiary)]">
-          共 {favorites.length} 场比赛 · 数据仅保存在本机
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Favorites"
+        title="本地收藏"
+        titleId="favorites-title"
+        meta={`共 ${favorites.length} 场 · 只存在本机`}
+      />
 
       {favorites.length === 0 ? (
         <StatePanel
-          className="mt-8"
+          className="mt-6"
           eyebrow="空"
           title="还没有收藏"
-          description="在「比赛」页点击星标即可收藏一场比赛，收藏会保存在本机并支持导出。"
+          description="在「比赛」页点星标收藏比赛，之后在这里统一查看。"
         />
       ) : (
-        <ul className="mt-8 space-y-2">
+        <ul className="mt-6 space-y-2">
           {favorites.map((favorite) => (
-            <li
+            <Card
+              as="li"
+              interactive
               key={`${favorite.platform}:${favorite.id}`}
-              className="flex items-center gap-4 rounded-2xl border border-[var(--border)] px-4 py-3 transition hover:border-[var(--border-strong)]"
+              className="flex items-center gap-4 px-3.5 py-2.5"
             >
-              <span className="shrink-0 rounded-md border border-[var(--border)] px-2 py-1 text-xs text-[var(--text-secondary)]">
+              <span className="shrink-0 rounded-sm border border-border bg-surface-muted px-2 py-1 text-xs text-secondary">
                 {PLATFORM_LABELS[favorite.platform]}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm text-[var(--text-primary)]">
+                <p className="truncate text-sm font-medium text-primary">
                   {favorite.name}
                 </p>
-                <p className="mt-1 text-xs text-[var(--text-tertiary)]">
+                <p className="mt-1 text-xs text-tertiary">
                   {formatContestDateTime(favorite.startsAt)} ·{" "}
                   {formatContestDuration(favorite.durationSeconds)}
                 </p>
                 {favorite.note ? (
-                  <p className="mt-1 truncate text-xs text-[var(--text-secondary)]">
+                  <p className="mt-1 truncate text-xs text-secondary">
                     备注：{favorite.note}
                   </p>
                 ) : null}
@@ -94,13 +92,13 @@ export function FavoritesPage() {
               </Button>
               <Button
                 variant="ghost"
-                className="shrink-0 text-[var(--text-secondary)]"
+                className="shrink-0 text-secondary"
                 aria-label={`取消收藏 ${favorite.name}`}
                 onClick={() => removeFavorite(favorite.platform, favorite.id)}
               >
                 取消收藏
               </Button>
-            </li>
+            </Card>
           ))}
         </ul>
       )}

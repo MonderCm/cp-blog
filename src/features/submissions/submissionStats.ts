@@ -1,4 +1,6 @@
-import type { Submission, SubmissionVerdict } from "../../domain";
+import type { PlatformId, Submission, SubmissionVerdict } from "../../domain";
+
+import { formatShanghaiDate } from "../../lib/date-time";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -82,6 +84,63 @@ export function buildDailyHeatmap(
   return result;
 }
 
+export interface HeatmapProblem {
+  id: string;
+  platform: PlatformId;
+  name: string;
+  url: string | null;
+  score: number | null;
+}
+
+/**
+ * AC 提交按上海时区日期分组，同日同题去重（platform:problemId），首次出现者提供
+ * name/url/score;score 缺失时回退题目难度分,便于展示。
+ */
+export function buildDailyProblemMap(
+  submissions: Submission[],
+): Record<string, HeatmapProblem[]> {
+  const byDate: Record<string, HeatmapProblem[]> = {};
+  const seen = new Set<string>();
+  for (const submission of submissions) {
+    if (submission.verdict !== "accepted") continue;
+    const parsed = Date.parse(submission.submittedAt);
+    if (Number.isNaN(parsed)) continue;
+    const date = formatShanghaiDate(new Date(parsed));
+    const key = problemKey(submission);
+    const dayKey = `${date}|${key}`;
+    if (seen.has(dayKey)) continue;
+    seen.add(dayKey);
+    (byDate[date] ??= []).push({
+      id: key,
+      platform: submission.identity.platform,
+      name: submission.problemName ?? submission.problemId,
+      url: submission.problemUrl ?? null,
+      score: submission.score ?? submission.difficulty,
+    });
+  }
+  return byDate;
+}
+
+/** 按题去重的判定分布：每题只计最新一次提交的判定（按 submittedAt，平局取后出现者）。 */
+export function buildProblemVerdictBreakdown(
+  submissions: Submission[],
+): Record<SubmissionVerdict, number> {
+  const latest = new Map<string, { at: number; verdict: SubmissionVerdict }>();
+  for (const submission of submissions) {
+    const parsed = Date.parse(submission.submittedAt);
+    const at = Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
+    const key = problemKey(submission);
+    const current = latest.get(key);
+    if (!current || at >= current.at) {
+      latest.set(key, { at, verdict: submission.verdict });
+    }
+  }
+  const breakdown = {} as Record<SubmissionVerdict, number>;
+  for (const verdict of ALL_VERDICTS) breakdown[verdict] = 0;
+  for (const { verdict } of latest.values()) breakdown[verdict] += 1;
+  return breakdown;
+}
+
 /** Count of submissions per verdict; every verdict key is present. */
 export function buildVerdictBreakdown(
   submissions: Submission[],
@@ -141,4 +200,140 @@ export function buildDifficultyBuckets(
   return [...counts.entries()]
     .map(([from, count]) => ({ from, to: from + size, count }))
     .sort((a, b) => a.from - b.from);
+}
+
+export interface DifficultyBucketStat {
+  bucket: number;
+  solved: number;
+  attempted: number;
+}
+
+/**
+ * 按题去重的难度做题统计：每题难度取其提交中首个非空值（全空或 <=0 则跳
+ * 过该题），任一提交 AC 计入 solved，否则计入 attempted。桶为
+ * `floor(difficulty / 100) * 100`，从最小桶到最大桶按步长 100 连续输出
+ * （空桶补零）；空输入返回空数组。
+ */
+export function buildDifficultySolveStats(
+  submissions: Submission[],
+): DifficultyBucketStat[] {
+  const byProblem = new Map<
+    string,
+    { difficulty: number | null; solved: boolean }
+  >();
+  for (const submission of submissions) {
+    const key = problemKey(submission);
+    const problem = byProblem.get(key) ?? { difficulty: null, solved: false };
+    if (problem.difficulty === null) problem.difficulty = submission.difficulty;
+    if (submission.verdict === "accepted") problem.solved = true;
+    byProblem.set(key, problem);
+  }
+
+  const counts = new Map<number, { solved: number; attempted: number }>();
+  for (const { difficulty, solved } of byProblem.values()) {
+    if (difficulty === null || difficulty <= 0) continue;
+    const bucket = Math.floor(difficulty / 100) * 100;
+    const stat = counts.get(bucket) ?? { solved: 0, attempted: 0 };
+    if (solved) stat.solved += 1;
+    else stat.attempted += 1;
+    counts.set(bucket, stat);
+  }
+  if (counts.size === 0) return [];
+
+  const buckets = [...counts.keys()];
+  const min = Math.min(...buckets);
+  const max = Math.max(...buckets);
+  const result: DifficultyBucketStat[] = [];
+  for (let bucket = min; bucket <= max; bucket += 100) {
+    const stat = counts.get(bucket);
+    result.push({
+      bucket,
+      solved: stat?.solved ?? 0,
+      attempted: stat?.attempted ?? 0,
+    });
+  }
+  return result;
+}
+
+export interface ProblemLogEntry {
+  key: string;
+  platform: PlatformId;
+  problemId: string;
+  name: string;
+  url: string | null;
+  score: number | null;
+  difficulty: number | null;
+  verdict: SubmissionVerdict;
+  submittedAt: string;
+}
+
+export interface ProblemLogDay {
+  date: string;
+  problems: ProblemLogEntry[];
+}
+
+function submittedAtMs(submission: Submission): number {
+  const parsed = Date.parse(submission.submittedAt);
+  return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
+}
+
+/**
+ * 按题去重的做题日志：每题选一条代表提交——AC 优先于非 AC，同级取
+ * submittedAt 较晚者（无效日期视为 -Infinity，平局取后出现者）。按被选
+ * 提交的上海时区日期分组（无效日期的题整体丢弃），日期降序，日内按
+ * submittedAt 降序。难度取该题全部提交中首个非空值（全空为 null）。
+ */
+export function buildProblemLog(submissions: Submission[]): ProblemLogDay[] {
+  const selected = new Map<string, Submission>();
+  const difficulties = new Map<string, number>();
+  for (const submission of submissions) {
+    const key = problemKey(submission);
+    if (submission.difficulty !== null && !difficulties.has(key)) {
+      difficulties.set(key, submission.difficulty);
+    }
+    const current = selected.get(key);
+    if (!current) {
+      selected.set(key, submission);
+      continue;
+    }
+    const candidateAccepted = submission.verdict === "accepted";
+    const currentAccepted = current.verdict === "accepted";
+    if (candidateAccepted !== currentAccepted) {
+      if (candidateAccepted) selected.set(key, submission);
+      continue;
+    }
+    if (submittedAtMs(submission) >= submittedAtMs(current)) {
+      selected.set(key, submission);
+    }
+  }
+
+  const byDate = new Map<string, ProblemLogEntry[]>();
+  for (const submission of selected.values()) {
+    const parsed = Date.parse(submission.submittedAt);
+    if (Number.isNaN(parsed)) continue;
+    const date = formatShanghaiDate(new Date(parsed));
+    const key = problemKey(submission);
+    const problems = byDate.get(date) ?? [];
+    problems.push({
+      key,
+      platform: submission.identity.platform,
+      problemId: submission.problemId,
+      name: submission.problemName ?? submission.problemId,
+      url: submission.problemUrl ?? null,
+      score: submission.score,
+      difficulty: difficulties.get(key) ?? null,
+      verdict: submission.verdict,
+      submittedAt: submission.submittedAt,
+    });
+    byDate.set(date, problems);
+  }
+
+  return [...byDate.entries()]
+    .map(([date, problems]) => ({
+      date,
+      problems: problems.sort(
+        (a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt),
+      ),
+    }))
+    .sort((a, b) => b.date.localeCompare(a.date));
 }

@@ -32,19 +32,21 @@ export class ErrorBoundary extends Component<
     if (!this.state.error) return this.props.children;
 
     return (
-      <main className="grid min-h-[100dvh] place-items-center bg-[var(--background)] px-5 text-[var(--text-primary)]">
+      <main className="grid min-h-[100dvh] place-items-center bg-background px-5 text-primary">
         <section
           aria-live="assertive"
-          className="w-full max-w-lg rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6"
+          className="w-full max-w-lg rounded-xl border border-border bg-surface p-6 shadow-sm"
         >
-          <p className="text-xs text-[var(--accent-text)]">Application error</p>
-          <h1 className="mt-3 text-2xl tracking-tight">界面暂时无法继续显示</h1>
-          <p className="mt-3 text-sm leading-relaxed text-[var(--text-secondary)]">
+          <p className="text-xs font-medium text-accent-text">应用错误</p>
+          <h1 className="mt-3 text-2xl font-semibold tracking-tight">
+            界面暂时无法继续显示
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-secondary">
             当前错误已被隔离，没有触碰本地数据。可以先重试界面；若问题持续存在，再重新启动应用。
           </p>
-          <details className="mt-5 text-xs text-[var(--text-tertiary)]">
+          <details className="mt-5 text-xs text-tertiary">
             <summary className="cursor-pointer">查看错误信息</summary>
-            <pre className="mt-2 overflow-auto whitespace-pre-wrap rounded-xl bg-[var(--surface-muted)] p-3">
+            <pre className="mt-2 overflow-auto whitespace-pre-wrap rounded-lg bg-surface-muted p-3">
               {this.state.error.message}
             </pre>
           </details>

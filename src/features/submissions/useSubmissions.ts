@@ -63,9 +63,8 @@ export function useSubmissions(
     if (settings) {
       for (const id of Object.keys(adapters) as PlatformId[]) {
         const config = settings.platforms[id];
-        const enabled = config?.enabled ?? true;
         const handle = (config?.handle ?? "").trim();
-        if (enabled && handle && adapters[id].supports("submissions")) {
+        if (handle && adapters[id].supports("submissions")) {
           ids.push(id);
           h[id] = handle;
           fp.push(`${id}:${handle}`);

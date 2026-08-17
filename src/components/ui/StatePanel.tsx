@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import clsx from "clsx";
 
 import { Button } from "@/components/ui/Button";
 
@@ -19,22 +20,25 @@ export function StatePanel({
   actionLabel,
   onAction,
   icon,
-  className = "",
+  className,
 }: StatePanelProps) {
   return (
     <section
-      className={`rounded-2xl border border-dashed border-[var(--border)] bg-[var(--surface-muted)] p-6 ${className}`}
+      className={clsx(
+        "rounded-xl border border-dashed border-border bg-surface-muted p-5",
+        className,
+      )}
     >
       <div className="flex items-start gap-4">
         {icon ? (
-          <div className="grid size-10 shrink-0 place-items-center rounded-xl border border-[var(--border)] text-[var(--text-secondary)]">
+          <div className="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-surface text-secondary">
             {icon}
           </div>
         ) : null}
         <div className="min-w-0">
-          <p className="text-xs text-[var(--accent-text)]">{eyebrow}</p>
-          <h2 className="mt-2 text-base text-[var(--text-primary)]">{title}</h2>
-          <p className="mt-2 max-w-[62ch] text-sm leading-relaxed text-[var(--text-tertiary)]">
+          <p className="text-xs font-medium text-accent-text">{eyebrow}</p>
+          <h2 className="mt-2 text-sm font-semibold text-primary">{title}</h2>
+          <p className="mt-2 max-w-[62ch] text-sm leading-relaxed text-tertiary">
             {description}
           </p>
           {actionLabel && onAction ? (

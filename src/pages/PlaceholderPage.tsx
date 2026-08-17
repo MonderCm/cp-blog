@@ -18,30 +18,28 @@ export function PlaceholderPage({
     <main aria-labelledby={`${id}-title`} className="mx-auto w-full max-w-6xl">
       <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
         <section>
-          <p className="text-sm text-[var(--accent-text)]">Module foundation</p>
+          <p className="text-sm font-medium text-accent-text">模块规划</p>
           <h1
             id={`${id}-title`}
-            className="mt-4 text-4xl tracking-tighter text-[var(--text-primary)] sm:text-5xl"
+            className="mt-3 text-3xl font-semibold tracking-tight text-primary sm:text-4xl"
           >
             {title}
           </h1>
-          <p className="mt-4 max-w-[62ch] text-base leading-relaxed text-[var(--text-secondary)]">
+          <p className="mt-4 max-w-[62ch] text-base leading-relaxed text-secondary">
             {description}
           </p>
         </section>
 
         <section
           aria-label={`${title}首版范围`}
-          className="divide-y divide-[var(--border)] border-y border-[var(--border)]"
+          className="divide-y divide-border border-y border-border"
         >
           {items.map((item, index) => (
             <div key={item} className="grid grid-cols-[2rem_1fr] gap-3 py-4">
-              <span className="font-mono text-xs text-[var(--text-tertiary)]">
+              <span className="font-mono text-xs text-tertiary">
                 {String(index + 1).padStart(2, "0")}
               </span>
-              <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
-                {item}
-              </p>
+              <p className="text-sm leading-relaxed text-secondary">{item}</p>
             </div>
           ))}
         </section>
