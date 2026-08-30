@@ -5,15 +5,11 @@ import { NAVIGATION_ITEMS, type NavigationId } from "@/app/navigation";
 import { NavigationIcon } from "@/components/layout/NavigationIcon";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { useUiStore } from "@/app/store/uiStore";
-import { isTauriRuntime } from "@/features/settings/settingsRepository";
 import type { Theme } from "@/app/theme";
 
-/* 运行环境在会话内不会变化,模块级判定一次即可。 */
-const TAURI = isTauriRuntime();
-const STORAGE_MODE = TAURI
-  ? "数据保存在本机 · SQLite"
-  : "浏览器模式 · localStorage";
-const RUNTIME_LABEL = TAURI ? "桌面端" : "浏览器";
+/* 纯浏览器运行,数据保存在本机 localStorage,会话内固定不变。 */
+const STORAGE_MODE = "浏览器模式 · localStorage";
+const RUNTIME_LABEL = "浏览器";
 
 function GearIcon() {
   return (

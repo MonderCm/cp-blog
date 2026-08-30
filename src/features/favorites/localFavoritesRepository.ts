@@ -77,10 +77,8 @@ export function normalizeFavoriteList(value: unknown): FavoriteContest[] {
 }
 
 /**
- * Browser-local favorites store used by the Vite dev build and as the interim
- * runtime until the Tauri SQL plugin is wired. The production desktop build
- * should swap this for `SqliteFavoritesRepository` (see
- * `src/infrastructure/repositories/sqliteFavoritesRepository.ts`).
+ * Browser-local favorites store backed by any `Storage` implementation
+ * (typically `window.localStorage`).
  */
 export class LocalFavoritesRepository implements FavoritesRepository {
   constructor(

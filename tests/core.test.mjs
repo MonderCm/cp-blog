@@ -10,7 +10,7 @@ function moduleFrom(relativePath) {
 }
 
 test("Content-Length 校验拒绝缺失、非法和过大值", async () => {
-  const { checkContentLength } = await moduleFrom("content-length.js");
+  const { checkContentLength } = await moduleFrom("lib/content-length.js");
   assert.deepEqual(checkContentLength(null, 10, true), {
     ok: false,
     status: 411,
@@ -24,7 +24,7 @@ test("Content-Length 校验拒绝缺失、非法和过大值", async () => {
 });
 
 test("有界缓存按 TTL 和容量淘汰", async () => {
-  const { BoundedCache } = await moduleFrom("bounded-cache.js");
+  const { BoundedCache } = await moduleFrom("lib/bounded-cache.js");
   const cache = new BoundedCache(2, 1000);
   cache.set("a", 1);
   cache.set("b", 2);
@@ -51,7 +51,7 @@ test("上海时区跨日转换保持日期和时间一致", async () => {
     formatShanghaiDateTime,
     shanghaiDateTimeToEpoch,
     addIsoDateDays,
-  } = await moduleFrom("date-time.js");
+  } = await moduleFrom("lib/date-time.js");
   const result = formatShanghaiDateTime("2026-07-27T16:30:00.000Z");
   assert.deepEqual(result, { date: "2026-07-28", time: "00:30" });
   assert.equal(
@@ -71,7 +71,7 @@ test("上海时区跨日转换保持日期和时间一致", async () => {
 });
 
 test("AtCoder 分数映射为完整可理解的段位文案", async () => {
-  const { getAtCRank, formatAtCRank } = await moduleFrom("atc-rank.js");
+  const { getAtCRank, formatAtCRank } = await moduleFrom("lib/atc-rank.js");
   assert.equal(getAtCRank(1221), "水色段位");
   assert.equal(getAtCRank(800), "绿色段位");
   assert.equal(formatAtCRank("水"), "水色段位");
@@ -80,7 +80,7 @@ test("AtCoder 分数映射为完整可理解的段位文案", async () => {
 
 test("比赛报名桥接只接受请求内合法三态结果", async () => {
   const { contestRegistrationId, normalizeRegistrationResults } =
-    await moduleFrom("contest-registration.js");
+    await moduleFrom("lib/contest-registration.js");
   assert.equal(
     contestRegistrationId("Codeforces", "https://codeforces.com/contests/2248"),
     "cf:2248",
@@ -110,49 +110,4 @@ test("比赛报名桥接只接受请求内合法三态结果", async () => {
   assert.deepEqual(results, [
     { id: "cf:2248", status: "registered", checkedAt: 123 },
   ]);
-});
-
-test("数据库短暂连接错误会有限重试，业务错误不会重试", async () => {
-  const { isTransientDatabaseError, withTransientDatabaseRetry } =
-    await moduleFrom("database-retry.js");
-  assert.equal(
-    isTransientDatabaseError({ errorCode: "P1001", message: "unreachable" }),
-    true,
-  );
-  assert.equal(
-    isTransientDatabaseError({
-      message: "Error opening a TLS connection: EOF",
-    }),
-    true,
-  );
-  assert.equal(
-    isTransientDatabaseError({ code: "P2002", message: "unique" }),
-    false,
-  );
-
-  let attempts = 0;
-  const result = await withTransientDatabaseRetry(
-    async () => {
-      attempts += 1;
-      if (attempts < 3) throw { errorCode: "P1001", message: "temporary" };
-      return "ok";
-    },
-    3,
-    0,
-  );
-  assert.equal(result, "ok");
-  assert.equal(attempts, 3);
-
-  attempts = 0;
-  await assert.rejects(() =>
-    withTransientDatabaseRetry(
-      async () => {
-        attempts += 1;
-        throw { code: "P2002", message: "unique" };
-      },
-      3,
-      0,
-    ),
-  );
-  assert.equal(attempts, 1);
 });

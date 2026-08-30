@@ -16,9 +16,9 @@ export function createPlatformAdapters(
 }
 
 /**
- * App-wide platform adapter registry. The HTTP client defaults to the Tauri
- * HTTP plugin; in the Vite dev build the same adapter surface is reused with an
- * injected `HttpClient` (see the contest sync tests).
+ * App-wide platform adapter registry, wired to the shared browser
+ * `HttpClient` (proxy/timeout/retry included). Tests reuse the same adapter
+ * surface with an injected `HttpClient` (see the contest sync tests).
  */
 export const platformAdapters: Record<PlatformId, PlatformAdapter> =
   createPlatformAdapters(new HttpClient());

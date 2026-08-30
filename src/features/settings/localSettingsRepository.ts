@@ -7,10 +7,8 @@ import {
 import type { SettingsRepository } from "./repository";
 
 /**
- * Browser-local settings store used by the Vite dev build and as the interim
- * runtime until the Tauri SQL plugin is wired. The production desktop build
- * should swap this for `SqliteSettingsRepository` (see
- * `src/infrastructure/repositories/sqliteSettingsRepository.ts`).
+ * Browser-local settings store backed by any `Storage` implementation
+ * (typically `window.localStorage`).
  */
 export class LocalSettingsRepository implements SettingsRepository {
   constructor(private readonly storage: Storage) {}

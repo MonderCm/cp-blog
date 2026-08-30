@@ -42,65 +42,15 @@ test("浏览器环境走 window.open 且带 noopener", () => {
 
 test("非法 URL 直接拒绝且不触碰任何打开路径", () => {
   let opened = 0;
-  let invoked = 0;
   const host = {
     open: () => {
       opened += 1;
       return {};
-    },
-    __TAURI_INTERNALS__: {
-      invoke: async () => {
-        invoked += 1;
-      },
     },
   };
 
   assert.equal(openExternal("javascript:alert(1)", host), false);
   assert.equal(opened, 0);
-  assert.equal(invoked, 0);
-});
-
-test("Tauri 环境优先走 opener 插件", () => {
-  const invokes = [];
-  let opened = 0;
-  const host = {
-    open: () => {
-      opened += 1;
-      return {};
-    },
-    __TAURI_INTERNALS__: {
-      invoke: async (command, payload) => {
-        invokes.push({ command, payload });
-      },
-    },
-  };
-
-  const ok = openExternal("https://ac.nowcoder.com/acm/contest/1", host);
-  assert.equal(ok, true);
-  assert.equal(invokes.length, 1);
-  assert.equal(invokes[0].command, "plugin:opener|open_url");
-  assert.deepEqual(invokes[0].payload, {
-    url: "https://ac.nowcoder.com/acm/contest/1",
-  });
-  assert.equal(opened, 0);
-});
-
-test("Tauri invoke 失败时回退浏览器打开", async () => {
-  let opened = 0;
-  const host = {
-    open: () => {
-      opened += 1;
-      return {};
-    },
-    __TAURI_INTERNALS__: {
-      invoke: () => Promise.reject(new Error("plugin missing")),
-    },
-  };
-
-  const ok = openExternal("https://codeforces.com/contests/2", host);
-  assert.equal(ok, true);
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.equal(opened, 1);
 });
 
 test("window.open 被拦截或抛错时返回 false", () => {

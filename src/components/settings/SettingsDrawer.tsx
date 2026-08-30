@@ -7,7 +7,6 @@ import { useUiStore } from "@/app/store/uiStore";
 import { Drawer } from "@/components/ui/Drawer";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { useSettings } from "@/features/settings/useSettings";
-import { isTauriRuntime } from "@/features/settings/settingsRepository";
 import { MAX_LEAD_MINUTES, MIN_LEAD_MINUTES } from "@/features/settings/model";
 
 const PLATFORMS: { id: PlatformId; label: string; placeholder: string }[] = [
@@ -162,7 +161,6 @@ export function SettingsDrawer() {
   const { settings, isSaving, update } = useSettings();
   const { theme, setTheme } = useTheme();
   const [category, setCategory] = useState<Category>("account");
-  const desktop = isTauriRuntime();
 
   return (
     <Drawer wide open={settingsOpen} title="设置" onClose={closeSettings}>
@@ -341,14 +339,8 @@ export function SettingsDrawer() {
                 <div className="space-y-2">
                   <AboutRow label="应用" value="OJ Helper" />
                   <AboutRow label="版本" value="v0.1.0" />
-                  <AboutRow
-                    label="运行模式"
-                    value={desktop ? "桌面端" : "浏览器"}
-                  />
-                  <AboutRow
-                    label="存储方式"
-                    value={desktop ? "SQLite" : "localStorage"}
-                  />
+                  <AboutRow label="运行模式" value="浏览器" />
+                  <AboutRow label="存储方式" value="localStorage" />
                 </div>
                 <p className="mt-3 text-xs leading-relaxed text-tertiary">
                   所有数据仅保存在本机。

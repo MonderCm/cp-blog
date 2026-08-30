@@ -12,10 +12,8 @@ import { sendReminder } from "./reminderNotify";
 /**
  * Keeps a process-wide reminder scheduler in sync with the latest contest list
  * and reminder settings. Mount this once near the app root. It triggers no UI
- * of its own; it only schedules native reminders via the Tauri bridge.
- *
- * In the browser dev build the Tauri invoke is absent, so `sendReminder` falls
- * back to the Web Notifications API or a console line — safe and observable.
+ * of its own; it only schedules reminder delivery through `sendReminder`
+ * (Web Notifications API, degrading to a console line).
  */
 export function useReminderScheduler(): void {
   const { settings } = useSettings();

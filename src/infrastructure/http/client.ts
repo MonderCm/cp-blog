@@ -1,5 +1,3 @@
-import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
-
 import type { PlatformError, PlatformId, Result } from "../../domain";
 import { err, ok } from "../../domain";
 
@@ -18,11 +16,6 @@ export interface HttpRequestOptions extends RequestInit {
 
 const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504]);
 const LOCAL_WEB_PORTS = new Set(["1420", "1421"]);
-
-type TauriWindow = Window & {
-  __TAURI_INTERNALS__?: unknown;
-  __TAURI__?: unknown;
-};
 
 const WEB_PROXY_ROUTES = [
   { origin: "https://atcoder.jp", prefix: "/__oj_proxy/atcoder" },
@@ -111,12 +104,6 @@ function defaultDelay(
   });
 }
 
-function isTauriRuntime(): boolean {
-  if (typeof window === "undefined") return false;
-  const host = window as TauriWindow;
-  return host.__TAURI_INTERNALS__ !== undefined || host.__TAURI__ !== undefined;
-}
-
 function isLocalWebServer(): boolean {
   if (typeof window === "undefined") return false;
   return (
@@ -144,12 +131,20 @@ function proxyRequest(input: RequestInfo | URL): RequestInfo | URL {
 }
 
 function resolveDefaultFetch(): typeof fetch {
-  if (isTauriRuntime()) return tauriFetch;
-  if (typeof window !== "undefined") {
+  if (typeof window !== "undefined" && typeof window.fetch === "function") {
     const browserFetch = window.fetch.bind(window);
     return (input, init) => browserFetch(proxyRequest(input), init);
   }
-  return tauriFetch;
+  const globalFetch =
+    typeof globalThis.fetch === "function"
+      ? globalThis.fetch.bind(globalThis)
+      : null;
+  if (!globalFetch) {
+    throw new Error(
+      "No fetch implementation available: OJ Helper requires a browser runtime with window.fetch.",
+    );
+  }
+  return globalFetch;
 }
 
 export class HttpClient {

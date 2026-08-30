@@ -33,9 +33,9 @@ export interface ReminderScheduler {
 
 /**
  * Creates a reminder scheduler that turns the current contest list + reminder
- * settings into timed system notifications. All time and timer primitives are
+ * settings into timed notifications. All time and timer primitives are
  * injected, so the logic can be exercised deterministically in tests; the app
- * wires it to real timers and the Tauri notification bridge.
+ * wires it to real timers and the Web Notifications API.
  *
  * Each contest fires at most once per session: the entry scheduled for the next
  * tick is captured up front and delivered when its timer elapses (so a reminder

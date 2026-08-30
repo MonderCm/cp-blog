@@ -13,7 +13,6 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "scripts/**",
-    "src-tauri/**",
     "test-*.js",
   ]),
   {

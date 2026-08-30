@@ -9,6 +9,4 @@ prisma/
 src/assets/
 src/components/
 src/lib/
-src-tauri/target/
-src-tauri/gen/
 tools/
