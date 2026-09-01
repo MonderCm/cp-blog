@@ -13,7 +13,7 @@ export function useHashNavigation() {
 
   useEffect(() => {
     if (!window.location.hash) {
-      window.history.replaceState(null, "", navigationHash("contests"));
+      window.history.replaceState(null, "", navigationHash("hub"));
     }
 
     const handleHashChange = () => {

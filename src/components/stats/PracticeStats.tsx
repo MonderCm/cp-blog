@@ -1,8 +1,9 @@
-import { lazy, Suspense, useMemo } from "react";
+import { useMemo } from "react";
 
 import type { Submission } from "../../domain";
 import { Card } from "../ui/Card";
 import { DonutChart } from "./DonutChart";
+import { DifficultyMiniBars } from "./DifficultyMiniBars";
 import {
   buildDailyHeatmap,
   buildDifficultySolveStats,
@@ -10,16 +11,6 @@ import {
   buildTagStats,
   countAccepted,
 } from "../../features/submissions/submissionStats";
-
-/**
- * recharts is heavy; loading the bar chart lazily keeps it (and recharts) out
- * of the main bundle so the other pages stay light.
- */
-const DifficultyBarChart = lazy(() =>
-  import("../charts/DifficultyBarChart").then((module) => ({
-    default: module.DifficultyBarChart,
-  })),
-);
 
 const VERDICT_LABELS: Record<string, string> = {
   accepted: "AC",
@@ -199,13 +190,7 @@ export function PracticeCharts({ submissions }: { submissions: Submission[] }) {
           <p className="mt-3 text-sm text-tertiary">暂无带难度信息的题目。</p>
         ) : (
           <div className="mt-3">
-            <Suspense
-              fallback={
-                <div className="h-52 animate-pulse rounded-lg bg-surface-muted" />
-              }
-            >
-              <DifficultyBarChart data={difficulty} />
-            </Suspense>
+            <DifficultyMiniBars data={difficulty} />
           </div>
         )}
       </Card>

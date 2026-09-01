@@ -27,6 +27,28 @@ export function NavigationIcon({ id }: NavigationIconProps) {
     favorites: (
       <path d="m12 3 2.7 5.47 6.03.88-4.36 4.25 1.03 6-5.4-2.84L6.6 19.6l1.03-6L3.27 9.35l6.03-.88L12 3Z" />
     ),
+    hub: (
+      <>
+        <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+        <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+        <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+        <path d="M17 13.5v7M13.5 17h7" />
+      </>
+    ),
+    "oj-favorites": (
+      <>
+        <path d="m12 4.5 1.9 3.85 4.25.62-3.08 3 .73 4.23L12 14.22l-3.8 1.98.73-4.23-3.08-3 4.25-.62L12 4.5Z" />
+        <path d="M12 19.5v.5" />
+      </>
+    ),
+    apps: (
+      <>
+        <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
+        <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
+        <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
+        <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />
+      </>
+    ),
   };
 
   return (

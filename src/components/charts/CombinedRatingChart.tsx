@@ -11,6 +11,7 @@ import {
 } from "recharts";
 
 import type { PlatformId, RatingSummary } from "@/domain";
+import { THEME_META } from "@/app/theme";
 import { useTheme } from "@/app/useTheme";
 import { openExternal } from "@/features/contests/openContest";
 import {
@@ -173,8 +174,9 @@ export function CombinedRatingChart({ summaries }: CombinedRatingChartProps) {
   );
   const domainMax = useMemo(() => computeYDomainMax(points), [points]);
 
-  const bandOpacity = theme === "dark" ? 0.28 : 0.5;
-  const surfaceFill = SURFACE_HEX[theme === "dark" ? "dark" : "light"];
+  const dark = THEME_META[theme].mode === "dark";
+  const bandOpacity = dark ? 0.28 : 0.5;
+  const surfaceFill = SURFACE_HEX[dark ? "dark" : "light"];
 
   const chart = useMemo(() => {
     if (points.length === 0) return null;

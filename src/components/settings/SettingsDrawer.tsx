@@ -6,6 +6,8 @@ import { useTheme } from "@/app/useTheme";
 import { useUiStore } from "@/app/store/uiStore";
 import { Drawer } from "@/components/ui/Drawer";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { FloatingInput } from "@/components/form/FloatingInput";
+import { ThemeGrid } from "@/components/ui/ThemePicker";
 import { useSettings } from "@/features/settings/useSettings";
 import { MAX_LEAD_MINUTES, MIN_LEAD_MINUTES } from "@/features/settings/model";
 
@@ -196,8 +198,8 @@ export function SettingsDrawer() {
               <Section title="账号绑定">
                 <div className="space-y-4">
                   {PLATFORMS.map(({ id, label, placeholder }) => (
-                    <label key={id} className="block">
-                      <span className="flex items-center gap-2 text-sm font-medium text-primary">
+                    <div key={id}>
+                      <span className="mb-2 flex items-center gap-2 text-sm font-medium text-primary">
                         <span
                           className={clsx(
                             "size-2 rounded-full",
@@ -206,10 +208,10 @@ export function SettingsDrawer() {
                         />
                         {label}
                       </span>
-                      <input
+                      <FloatingInput
+                        label={placeholder}
                         type="text"
                         value={settings.platforms[id].handle}
-                        placeholder={placeholder}
                         onChange={(event) =>
                           update((current) => ({
                             ...current,
@@ -222,9 +224,9 @@ export function SettingsDrawer() {
                             },
                           }))
                         }
-                        className={clsx("mt-2 font-mono", inputClass)}
+                        className="font-mono"
                       />
-                    </label>
+                    </div>
                   ))}
                 </div>
                 <p className="mt-3 text-xs leading-relaxed text-tertiary">
@@ -321,12 +323,8 @@ export function SettingsDrawer() {
               <Section title="外观">
                 <p className="text-sm font-medium text-primary">界面主题</p>
                 <div className="mt-3">
-                  <SegmentedControl
+                  <ThemeGrid
                     aria-label="界面主题"
-                    options={[
-                      { value: "light", label: "浅色" },
-                      { value: "dark", label: "深色" },
-                    ]}
                     value={theme}
                     onChange={(candidate) => setTheme(candidate)}
                   />

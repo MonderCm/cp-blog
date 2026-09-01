@@ -1,10 +1,13 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 
 import type { PlatformId } from "../domain";
 import { useSettings } from "../features/settings/useSettings";
 import { useRatings } from "../features/ratings/useRatings";
 import { useSubmissions } from "../features/submissions/useSubmissions";
-import { hasDrawableHistory } from "../features/ratings/ratingChart";
+import {
+  buildRatingSeries,
+  hasDrawableHistory,
+} from "../features/ratings/ratingChart";
 import { getRankColor } from "../lib/rank-color";
 import { useUiStore } from "../app/store/uiStore";
 import { Button } from "../components/ui/Button";
@@ -12,7 +15,15 @@ import { Card } from "../components/ui/Card";
 import { PageHeader } from "../components/ui/PageHeader";
 import { PLATFORM_UI } from "../components/ui/PlatformBadge";
 import { StatePanel } from "../components/ui/StatePanel";
+import { Meteors } from "../components/motion/Meteors";
+import { StaggerText } from "../components/motion/StaggerText";
+import { Skeleton } from "../components/motion/Skeleton";
+import { Marquee } from "../components/motion/Marquee";
+import { Sparkline } from "../components/stats/Sparkline";
+import { LanguageBar } from "../components/stats/LanguageBar";
 import { PracticeCharts } from "../components/stats/PracticeStats";
+import { buildLanguageStats } from "../features/submissions/languageStats";
+import { buildDailyHeatmap } from "../features/submissions/submissionStats";
 
 /**
  * recharts is heavy; loading the chart lazily keeps it (and recharts) out of
@@ -56,6 +67,27 @@ export function DashboardPage() {
     });
   };
 
+  const languageStats = useMemo(
+    () => buildLanguageStats(submissionsResult.submissions),
+    [submissionsResult.submissions],
+  );
+  const activeDays = useMemo(
+    () =>
+      buildDailyHeatmap(submissionsResult.submissions, 84).filter(
+        (day) => day.total > 0,
+      ).length,
+    [submissionsResult.submissions],
+  );
+  const solvedCount = useMemo(
+    () =>
+      new Set(
+        submissionsResult.submissions
+          .filter((s) => s.verdict === "accepted")
+          .map((s) => `${s.identity.platform}:${s.problemId}`),
+      ).size,
+    [submissionsResult.submissions],
+  );
+
   if (!settings) {
     return (
       <StatePanel
@@ -70,15 +102,15 @@ export function DashboardPage() {
     return (
       <main className="mx-auto w-full max-w-4xl">
         <Header />
-        <div className="mt-10 grid gap-3 sm:grid-cols-3">
+        <div className="mt-10 grid gap-4 sm:grid-cols-3">
           {PLATFORM_ORDER.map((platform) => (
-            <div
+            <Skeleton
               key={platform}
-              className="h-32 animate-pulse rounded-xl border border-border bg-surface-muted"
+              className="h-32 rounded-xl border border-border"
             />
           ))}
         </div>
-        <div className="mt-3 h-80 animate-pulse rounded-xl border border-border bg-surface-muted" />
+        <Skeleton className="mt-3 h-80 rounded-xl border border-border" />
       </main>
     );
   }
@@ -107,11 +139,11 @@ export function DashboardPage() {
       <Header />
 
       {hasFailure ? (
-        <Card className="mt-6 flex items-center justify-between gap-4 bg-surface-muted px-4 py-3">
+        <Card className="mt-6 flex items-center justify-between gap-4 bg-surface-muted px-5 py-5">
           <p className="text-sm text-secondary">
             部分平台同步失败，可单独重试。
           </p>
-          <Button variant="secondary" onClick={() => refetch()}>
+          <Button variant="shimmer" onClick={() => refetch()}>
             全部重新同步
           </Button>
         </Card>
@@ -119,7 +151,7 @@ export function DashboardPage() {
 
       <section
         aria-label="平台 Rating 概览"
-        className="mt-6 grid gap-3 sm:grid-cols-3"
+        className="mt-6 grid gap-4 sm:grid-cols-3"
       >
         {platforms.map((entry) => {
           const ui = PLATFORM_UI[entry.platform];
@@ -129,15 +161,15 @@ export function DashboardPage() {
               entry.platform,
               entry.rating.current,
             );
+            const sparkValues = buildRatingSeries(entry.rating.history)
+              .slice(-8)
+              .map((point) => point.rating);
             return (
               <Card
                 as="article"
                 key={entry.platform}
-                className="relative overflow-hidden px-4 py-3"
+                className="relative overflow-hidden px-5 py-5"
               >
-                <span
-                  className={`absolute inset-x-0 top-0 h-[3px] ${ui.bar}`}
-                />
                 <div className="flex items-center gap-2">
                   <span className={`size-2 rounded-full ${ui.dot}`} />
                   <p className="text-sm font-medium text-primary">{ui.label}</p>
@@ -145,9 +177,7 @@ export function DashboardPage() {
                     @{entry.rating.identity.handle}
                   </p>
                 </div>
-                <p
-                  className={`mt-3 text-2xl font-semibold tabular-nums tracking-tight ${ui.text}`}
-                >
+                <p className="stat-grad mt-3">
                   {formatRating(entry.rating.current)}
                 </p>
                 <p
@@ -166,6 +196,13 @@ export function DashboardPage() {
                     ? ` · ${entry.rating.maxRankLabel}`
                     : ""}
                 </p>
+                {sparkValues.length > 1 ? (
+                  <Sparkline
+                    values={sparkValues}
+                    ariaLabel={`${ui.label} 近 ${sparkValues.length} 场 rating 走势`}
+                    className="mt-2 h-10 w-full"
+                  />
+                ) : null}
               </Card>
             );
           }
@@ -175,12 +212,12 @@ export function DashboardPage() {
               <Card
                 as="article"
                 key={entry.platform}
-                className="relative overflow-hidden px-4 py-3"
+                className="relative overflow-hidden px-5 py-5"
               >
-                <span
-                  className={`absolute inset-x-0 top-0 h-[3px] ${ui.bar}`}
-                />
-                <p className="text-sm font-medium text-primary">{ui.label}</p>
+                <div className="flex items-center gap-2">
+                  <span className={`size-2 rounded-full ${ui.dot}`} />
+                  <p className="text-sm font-medium text-primary">{ui.label}</p>
+                </div>
                 <p className="mt-2 text-sm text-secondary">
                   {entry.error?.message ?? "同步失败，请稍后重试。"}
                 </p>
@@ -205,10 +242,12 @@ export function DashboardPage() {
             <Card
               as="article"
               key={entry.platform}
-              className="relative overflow-hidden px-4 py-3"
+              className="relative overflow-hidden px-5 py-5"
             >
-              <span className={`absolute inset-x-0 top-0 h-[3px] ${ui.bar}`} />
-              <p className="text-sm font-medium text-primary">{ui.label}</p>
+              <div className="flex items-center gap-2">
+                <span className={`size-2 rounded-full ${ui.dot}`} />
+                <p className="text-sm font-medium text-primary">{ui.label}</p>
+              </div>
               <p className="mt-2 text-sm text-tertiary">{message}</p>
             </Card>
           );
@@ -216,17 +255,33 @@ export function DashboardPage() {
       </section>
 
       {showChart ? (
-        <Card className="mt-3 px-4 py-3">
+        <Card className="mt-3 px-5 py-5">
           <p className="text-sm text-secondary">Rating 变化曲线</p>
           <div className="mt-3">
             <Suspense
-              fallback={
-                <div className="h-72 w-full animate-pulse rounded-lg bg-surface-muted sm:h-80" />
-              }
+              fallback={<Skeleton className="h-72 w-full rounded-lg sm:h-80" />}
             >
               <CombinedRatingChart summaries={ratings} />
             </Suspense>
           </div>
+        </Card>
+      ) : null}
+
+      {submissionsResult.submissions.length > 0 ? (
+        <Card className="mt-3 px-5 py-5">
+          <div className="grid grid-cols-3 gap-2">
+            <MiniStat label="SOLVED" value={String(solvedCount)} />
+            <MiniStat label="AC DAYS" value={String(activeDays)} />
+            <MiniStat label="LANGUAGES" value={String(languageStats.length)} />
+          </div>
+          {languageStats.length > 0 ? (
+            <div className="mt-4 border-t border-border pt-3">
+              <p className="text-sm text-secondary">语言占比</p>
+              <div className="mt-3">
+                <LanguageBar segments={languageStats} />
+              </div>
+            </div>
+          ) : null}
         </Card>
       ) : null}
 
@@ -239,16 +294,48 @@ export function DashboardPage() {
       {submissionsResult.submissions.length > 0 ? (
         <PracticeCharts submissions={submissionsResult.submissions} />
       ) : null}
+
+      <div className="mt-8">
+        <Marquee
+          items={[
+            "CODEFORCES",
+            "ATCODER",
+            "NOWCOW",
+            "OJ HELPER",
+            "LOCAL FIRST",
+            "KEEP SOLVING",
+          ]}
+          speedSeconds={30}
+        />
+      </div>
     </main>
+  );
+}
+
+function MiniStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-border px-5 py-5 text-center">
+      <p className="font-mono text-2xl font-semibold tabular-nums text-primary">
+        {value}
+      </p>
+      <p className="mt-0.5 font-mono text-[10px] tracking-[0.14em] text-tertiary">
+        {label}
+      </p>
+    </div>
   );
 }
 
 function Header() {
   return (
-    <PageHeader
-      eyebrow="Data"
-      title="数据总览"
-      description="三个平台的 Rating 走势与做题画像。"
-    />
+    <div className="relative">
+      <div aria-hidden className="absolute inset-x-0 -top-4 h-28">
+        <Meteors count={6} />
+      </div>
+      <PageHeader
+        eyebrow="Data"
+        title={<StaggerText text="数据总览" />}
+        description="三个平台的 Rating 走势与做题画像。"
+      />
+    </div>
   );
 }

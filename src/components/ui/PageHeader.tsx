@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 
 interface PageHeaderProps {
   eyebrow: string;
-  title: string;
+  /** 支持 ReactNode 以便传入 StaggerText 等动画标题。 */
+  title: ReactNode;
   titleId?: string;
   description?: ReactNode;
   meta?: ReactNode;

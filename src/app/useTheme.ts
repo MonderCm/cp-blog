@@ -6,7 +6,6 @@ import { useUiStore } from "@/app/store/uiStore";
 export function useTheme() {
   const theme = useUiStore((state) => state.theme);
   const setTheme = useUiStore((state) => state.setTheme);
-  const toggleTheme = useUiStore((state) => state.toggleTheme);
 
   useEffect(() => {
     if (typeof document !== "undefined") {
@@ -14,5 +13,5 @@ export function useTheme() {
     }
   }, [theme]);
 
-  return { theme, setTheme, toggleTheme };
+  return { theme, setTheme };
 }

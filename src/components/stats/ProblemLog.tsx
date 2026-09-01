@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 
 import type { PlatformId, Submission, SubmissionVerdict } from "@/domain";
 import { Card } from "@/components/ui/Card";
@@ -29,10 +30,15 @@ const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "�
 
 const DAYS_PER_PAGE = 14;
 
-function verdictBadgeClass(verdict: SubmissionVerdict): string {
-  if (verdict === "accepted") return "bg-success-soft text-success";
-  if (verdict === "pending") return "bg-warning-soft text-warning";
-  return "bg-danger-soft text-danger";
+function verdictDotStyle(verdict: SubmissionVerdict): CSSProperties {
+  if (verdict === "accepted") {
+    return { background: "var(--success)", boxShadow: "0 0 6px var(--success)" };
+  }
+  if (verdict === "wrong_answer") return { background: "var(--danger)" };
+  if (verdict === "time_limit" || verdict === "memory_limit") {
+    return { background: "var(--warning)" };
+  }
+  return { background: "var(--text-tertiary)" };
 }
 
 /** "YYYY-MM-DD"（上海时区日期）→ "M月D日 周几"。 */
@@ -40,6 +46,21 @@ function formatDayLabel(date: string): string {
   const [, month, day] = date.split("-");
   const weekday = WEEKDAYS[new Date(`${date}T00:00:00+08:00`).getDay()];
   return `${Number(month)}月${Number(day)}日 ${weekday}`;
+}
+
+/** 相对时间：刚刚 / N 分钟前 / N 小时前 / N 天前,更早回退 M月D日。 */
+function formatRelativeTime(iso: string): string {
+  const diff = Date.now() - Date.parse(iso);
+  if (!Number.isFinite(diff)) return "";
+  const minute = 60 * 1000;
+  if (diff < minute) return "刚刚";
+  if (diff < 60 * minute) return `${Math.floor(diff / minute)}分钟前`;
+  if (diff < 24 * 60 * minute) return `${Math.floor(diff / (60 * minute))}小时前`;
+  if (diff < 30 * 24 * 60 * minute) {
+    return `${Math.floor(diff / (24 * 60 * minute))}天前`;
+  }
+  const [, month, day] = iso.split("-");
+  return month && day ? `${Number(month)}月${Number(day)}日` : "";
 }
 
 /**
@@ -122,7 +143,7 @@ export function ProblemLog({ submissions }: { submissions: Submission[] }) {
       <div className="mt-4 space-y-4">
         {visible.map((day) => (
           <Card key={day.date} className="overflow-hidden">
-            <div className="flex items-center px-3.5 py-2.5">
+            <div className="flex items-center px-4 py-2.5">
               <p className="text-sm font-medium text-primary">
                 {formatDayLabel(day.date)}
               </p>
@@ -130,46 +151,61 @@ export function ProblemLog({ submissions }: { submissions: Submission[] }) {
                 {day.problems.length} 题
               </span>
             </div>
-            <ul className="divide-y divide-border border-t border-border">
+            <ul className="flex flex-col gap-1.5 px-3 pt-1 pb-3">
               {day.problems.map((problem) => (
                 <li
                   key={problem.key}
-                  className="flex items-center gap-3 px-3.5 py-2"
+                  className="flex items-center gap-2.5 rounded-lg px-4 py-2.5"
+                  style={{
+                    background:
+                      "color-mix(in srgb, var(--accent) 3%, transparent)",
+                  }}
                 >
                   <span
-                    className={`shrink-0 rounded-sm px-1.5 py-0.5 text-[11px] font-semibold ${PLATFORM_UI[problem.platform].badge}`}
-                  >
-                    {PLATFORM_SHORT[problem.platform]}
-                  </span>
+                    className="size-2 shrink-0 rounded-full"
+                    style={verdictDotStyle(problem.verdict)}
+                    aria-hidden="true"
+                  />
                   {problem.url ? (
                     <button
                       type="button"
                       onClick={() => openExternal(problem.url!)}
+                      title={problem.name}
                       className="min-w-0 flex-1 truncate text-left text-sm text-primary hover:underline"
                     >
                       {problem.name}
                     </button>
                   ) : (
-                    <span className="min-w-0 flex-1 truncate text-sm text-primary">
+                    <span
+                      title={problem.name}
+                      className="min-w-0 flex-1 truncate text-sm text-primary"
+                    >
                       {problem.name}
                     </span>
                   )}
+                  <span className="flex shrink-0 items-center gap-1 text-[11px] text-tertiary">
+                    <span
+                      className={`size-2 rounded-full ${PLATFORM_UI[problem.platform].dot}`}
+                    />
+                    {PLATFORM_SHORT[problem.platform]}
+                  </span>
                   {problem.difficulty != null ? (
                     <span
-                      className="shrink-0 rounded-sm px-1.5 py-0.5 text-[11px] font-mono font-medium tabular-nums"
+                      className="shrink-0 font-mono text-xs tabular-nums"
                       style={{ color: getCfBandColor(problem.difficulty) }}
                     >
                       {problem.difficulty}
                     </span>
                   ) : problem.score != null && problem.score > 0 ? (
-                    <span className="shrink-0 rounded-sm px-1.5 py-0.5 text-[11px] font-mono font-medium tabular-nums text-tertiary">
+                    <span className="shrink-0 font-mono text-xs tabular-nums text-tertiary">
                       {problem.score}
                     </span>
                   ) : null}
-                  <span
-                    className={`shrink-0 rounded-sm px-2 py-0.5 text-xs font-medium ${verdictBadgeClass(problem.verdict)}`}
-                  >
+                  <span className="shrink-0 font-mono text-xs text-tertiary">
                     {VERDICT_LABELS[problem.verdict] ?? problem.verdict}
+                    <span className="ml-1.5">
+                      {formatRelativeTime(problem.submittedAt)}
+                    </span>
                   </span>
                 </li>
               ))}

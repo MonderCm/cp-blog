@@ -11,15 +11,14 @@ interface UiState {
   closeSettings: () => void;
   theme: Theme;
   setTheme: (theme: Theme) => void;
-  toggleTheme: () => void;
 }
 
 function initialTheme(): Theme {
-  if (typeof window === "undefined") return "dark";
+  if (typeof window === "undefined") return "midnight";
   try {
     return readStoredTheme(window.localStorage);
   } catch {
-    return "dark";
+    return "midnight";
   }
 }
 
@@ -32,7 +31,7 @@ function persistTheme(theme: Theme): void {
   }
 }
 
-export const useUiStore = create<UiState>((set, get) => ({
+export const useUiStore = create<UiState>((set) => ({
   sidebarCompact: false,
   setSidebarCompact: (sidebarCompact) => set({ sidebarCompact }),
   toggleSidebarCompact: () =>
@@ -44,9 +43,5 @@ export const useUiStore = create<UiState>((set, get) => ({
   setTheme: (theme) => {
     persistTheme(theme);
     set({ theme });
-  },
-  toggleTheme: () => {
-    const next: Theme = get().theme === "dark" ? "light" : "dark";
-    get().setTheme(next);
   },
 }));

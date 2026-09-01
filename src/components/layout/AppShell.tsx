@@ -1,9 +1,14 @@
 import type { ReactNode } from "react";
 import clsx from "clsx";
 
-import { NAVIGATION_ITEMS, type NavigationId } from "@/app/navigation";
+import {
+  NAVIGATION_GROUPS,
+  NAVIGATION_ITEMS,
+  type NavigationId,
+} from "@/app/navigation";
 import { NavigationIcon } from "@/components/layout/NavigationIcon";
-import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { ThemePicker } from "@/components/ui/ThemePicker";
+import { PingDot } from "@/components/motion/PingDot";
 import { useUiStore } from "@/app/store/uiStore";
 import type { Theme } from "@/app/theme";
 
@@ -33,7 +38,7 @@ interface AppShellProps {
   activeId: NavigationId;
   theme: Theme;
   onNavigate: (id: NavigationId) => void;
-  onToggleTheme: () => void;
+  onThemeChange: (theme: Theme) => void;
   children: ReactNode;
 }
 
@@ -41,7 +46,7 @@ export function AppShell({
   activeId,
   theme,
   onNavigate,
-  onToggleTheme,
+  onThemeChange,
   children,
 }: AppShellProps) {
   const openSettings = useUiStore((state) => state.openSettings);
@@ -49,7 +54,7 @@ export function AppShell({
   return (
     <div className="min-h-[100dvh] text-primary">
       <div className="mx-auto grid min-h-[100dvh] max-w-[1600px] md:grid-cols-[232px_minmax(0,1fr)]">
-        <aside className="hidden border-r border-border px-5 py-6 md:flex md:flex-col">
+        <aside className="flex border-r border-border px-5 py-6 md:flex-col">
           <div className="flex items-center gap-2 px-3">
             <span className="grid size-7 place-items-center rounded-md bg-[linear-gradient(135deg,var(--accent),var(--accent-hover))] text-xs font-semibold text-accent-contrast shadow-[0_2px_8px_var(--accent-glow)]">
               OJ
@@ -63,46 +68,58 @@ export function AppShell({
           </div>
 
           <nav aria-label="主导航" className="mt-10 space-y-1">
-            {NAVIGATION_ITEMS.map((item) => {
-              const active = item.id === activeId;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-current={active ? "page" : undefined}
-                  className={clsx(
-                    "relative grid w-full grid-cols-[1.5rem_1fr] items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors duration-150 active:scale-[0.98]",
-                    active
-                      ? "bg-accent-soft text-accent-text"
-                      : "text-secondary hover:bg-surface-muted hover:text-primary",
-                  )}
-                  onClick={() => onNavigate(item.id)}
-                >
-                  {active ? (
-                    <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-accent" />
-                  ) : null}
-                  <NavigationIcon id={item.id} />
-                  <span>
-                    <span
+            {NAVIGATION_GROUPS.map((group, groupIndex) => (
+              <div
+                key={group.title ?? "overview"}
+                className={clsx(group.title !== null && groupIndex > 0 && "mt-6")}
+              >
+                {group.title !== null ? (
+                  <p className="px-3 pb-1 font-mono text-[10px] uppercase tracking-[0.14em] text-tertiary">
+                    {group.title}
+                  </p>
+                ) : null}
+                {group.items.map((item) => {
+                  const active = item.id === activeId;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-current={active ? "page" : undefined}
                       className={clsx(
-                        "block text-sm",
-                        active ? "font-medium" : undefined,
+                        "relative grid w-full grid-cols-[1.5rem_1fr] items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors duration-150 active:scale-[0.98]",
+                        active
+                          ? "bg-accent-soft text-accent-text"
+                          : "text-secondary hover:bg-surface-muted hover:text-primary",
                       )}
+                      onClick={() => onNavigate(item.id)}
                     >
-                      {item.label}
-                    </span>
-                    <span
-                      className={clsx(
-                        "mt-0.5 block text-xs",
-                        active ? "text-accent-text/80" : "text-tertiary",
-                      )}
-                    >
-                      {item.description}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
+                      {active ? (
+                        <span className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-accent" />
+                      ) : null}
+                      <NavigationIcon id={item.id} />
+                      <span>
+                        <span
+                          className={clsx(
+                            "block text-sm",
+                            active ? "font-medium" : undefined,
+                          )}
+                        >
+                          {item.label}
+                        </span>
+                        <span
+                          className={clsx(
+                            "mt-0.5 block text-xs",
+                            active ? "text-accent-text/80" : "text-tertiary",
+                          )}
+                        >
+                          {item.description}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
           </nav>
 
           <div className="mt-auto space-y-3">
@@ -120,13 +137,13 @@ export function AppShell({
               </span>
             </button>
             <div className="px-3 font-mono text-[11px] tracking-wider text-tertiary">
-              OJ Helper · v0.1.0
+              OJ Helper · v0.2.0
             </div>
           </div>
         </aside>
 
-        <div className="min-w-0 pb-24 md:pb-0">
-          <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-background/75 px-5 backdrop-blur-md sm:px-8">
+        <div className="min-w-0">
+          <header className="glass sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border px-5 sm:px-8">
             <div>
               <p className="text-sm font-medium text-primary">
                 {NAVIGATION_ITEMS.find((item) => item.id === activeId)?.label}
@@ -134,49 +151,17 @@ export function AppShell({
               <p className="text-xs text-tertiary">{STORAGE_MODE}</p>
             </div>
             <div className="flex items-center gap-2">
-              <span className="hidden items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-xs text-secondary sm:inline-flex">
-                <span className="size-1.5 rounded-full bg-success shadow-[0_0_0_3px_var(--success-soft)]" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1.5 text-xs text-secondary">
+                <PingDot tone="success" />
                 {RUNTIME_LABEL}
               </span>
-              <ThemeToggle theme={theme} onToggle={onToggleTheme} />
-              <button
-                type="button"
-                aria-label="打开设置"
-                onClick={openSettings}
-                className="grid size-10 place-items-center rounded-lg text-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-primary active:scale-[0.95] md:hidden"
-              >
-                <GearIcon />
-              </button>
+              <ThemePicker theme={theme} onChange={onThemeChange} />
             </div>
           </header>
 
           <div className="px-5 py-6 sm:px-8 sm:py-8">{children}</div>
         </div>
       </div>
-
-      <nav
-        aria-label="移动端主导航"
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 border-t border-border bg-background/85 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden"
-      >
-        {NAVIGATION_ITEMS.map((item) => {
-          const active = item.id === activeId;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-current={active ? "page" : undefined}
-              className={clsx(
-                "flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg text-xs transition-colors duration-150 active:scale-[0.96]",
-                active ? "font-medium text-accent-text" : "text-tertiary",
-              )}
-              onClick={() => onNavigate(item.id)}
-            >
-              <NavigationIcon id={item.id} />
-              {item.label}
-            </button>
-          );
-        })}
-      </nav>
     </div>
   );
 }

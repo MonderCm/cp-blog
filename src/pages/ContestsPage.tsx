@@ -7,8 +7,17 @@ import { Chip } from "@/components/ui/Chip";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PLATFORM_UI } from "@/components/ui/PlatformBadge";
 import { StatePanel } from "@/components/ui/StatePanel";
+import { FlowBar } from "@/components/motion/FlowBar";
+import { Skeleton } from "@/components/motion/Skeleton";
+import { StaggerText } from "@/components/motion/StaggerText";
 import { openContest } from "@/features/contests/openContest";
 import { groupContestsByDate } from "@/features/contests/contestSync";
+import {
+  categorizeContest,
+  categoryLabel,
+  PLATFORM_CATEGORIES,
+  type CategorySpec,
+} from "@/features/contests/contestCategory";
 import { useContests } from "@/features/contests/useContests";
 import { useFavorites } from "@/features/favorites/useFavorites";
 import {
@@ -67,18 +76,76 @@ export function ContestsPage() {
       ),
     [contests, filter],
   );
+
+  // 分级筛选:平台切换时用渲染期重置惯用法清空（不依赖 effect）。
+  const [category, setCategory] = useState<string | null>(null);
+  const [lastFilter, setLastFilter] = useState<PlatformId | null>(filter);
+  if (lastFilter !== filter) {
+    setLastFilter(filter);
+    setCategory(null);
+  }
+
+  const categoryOptions = useMemo(() => {
+    const specs =
+      filter === null
+        ? (["codeforces", "atcoder", "nowcoder"] as const).flatMap(
+            (platform) => PLATFORM_CATEGORIES[platform],
+          )
+        : PLATFORM_CATEGORIES[filter];
+    const seen = new Set<string>();
+    const deduped: CategorySpec[] = [];
+    for (const spec of specs) {
+      if (seen.has(spec.id)) continue;
+      seen.add(spec.id);
+      deduped.push(spec);
+    }
+    // 只显示当前列表里实际存在的分级
+    const present = new Set(
+      contests.map((contest) => categorizeContest(contest)),
+    );
+    return deduped.filter((spec) => present.has(spec.id));
+  }, [filter, contests]);
+
+  const filteredContests = useMemo(
+    () =>
+      category === null
+        ? visibleContests
+        : visibleContests.filter(
+            (contest) => categorizeContest(contest) === category,
+          ),
+    [visibleContests, category],
+  );
+
   const groups = useMemo(
-    () => groupContestsByDate(visibleContests),
-    [visibleContests],
+    () => groupContestsByDate(filteredContests),
+    [filteredContests],
   );
 
   if (isLoading) {
     return (
-      <StatePanel
-        eyebrow="加载中"
-        title="正在获取比赛"
-        description="正在从 Codeforces、AtCoder 和牛客拉取近期比赛。"
-      />
+      <main
+        aria-labelledby="contests-title"
+        className="mx-auto w-full max-w-4xl"
+      >
+        <PageHeader
+          eyebrow="Contests"
+          title="近期比赛"
+          titleId="contests-title"
+        />
+        <div className="mt-6 flex flex-wrap gap-2.5">
+          {[0, 1, 2, 3].map((index) => (
+            <Skeleton key={index} className="h-8 w-24 rounded-full" />
+          ))}
+        </div>
+        <div className="mt-6 space-y-2.5">
+          {[0, 1, 2, 3, 4].map((index) => (
+            <Skeleton
+              key={index}
+              className="h-14 rounded-xl border border-border"
+            />
+          ))}
+        </div>
+      </main>
     );
   }
 
@@ -102,7 +169,7 @@ export function ContestsPage() {
     <main aria-labelledby="contests-title" className="mx-auto w-full max-w-4xl">
       <PageHeader
         eyebrow="Contests"
-        title="近期比赛"
+        title={<StaggerText text="近期比赛" />}
         titleId="contests-title"
         meta={
           <>
@@ -112,7 +179,7 @@ export function ContestsPage() {
         }
         actions={
           <Button
-            variant="secondary"
+            variant="shimmer"
             onClick={() => refetch()}
             disabled={isFetching}
           >
@@ -120,8 +187,13 @@ export function ContestsPage() {
           </Button>
         }
       />
+      {isFetching ? (
+        <div className="mt-4">
+          <FlowBar striped />
+        </div>
+      ) : null}
 
-      <div className="mt-6 flex flex-wrap gap-2">
+      <div className="mt-6 flex flex-wrap gap-2.5">
         <Chip
           label="全部"
           active={filter === null}
@@ -142,6 +214,26 @@ export function ContestsPage() {
           />
         ))}
       </div>
+
+      {categoryOptions.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-2.5">
+          <Chip
+            label="全部分级"
+            active={category === null}
+            onClick={() => setCategory(null)}
+          />
+          {categoryOptions.map((spec) => (
+            <Chip
+              key={spec.id}
+              label={spec.label}
+              active={category === spec.id}
+              onClick={() =>
+                setCategory((current) => (current === spec.id ? null : spec.id))
+              }
+            />
+          ))}
+        </div>
+      ) : null}
 
       {fromCache ? (
         <Card className="mt-4 bg-surface-muted px-4 py-3">
@@ -203,7 +295,7 @@ export function ContestsPage() {
                   {group.contests.length} 场
                 </span>
               </div>
-              <ul className="space-y-2">
+              <ul className="space-y-2.5">
                 {group.contests.map((contest) => {
                   const favorited = isFavorite(contest);
                   const countdown = formatRelativeStart(
@@ -216,14 +308,8 @@ export function ContestsPage() {
                       as="li"
                       interactive
                       key={`${contest.platform}:${contest.id}`}
-                      className="relative flex items-center gap-4 overflow-hidden py-2.5 pr-2.5 pl-4"
+                      className="relative flex items-center gap-4 overflow-hidden px-5 py-3.5"
                     >
-                      <span
-                        className={
-                          "absolute inset-y-0 left-0 w-[3px] " +
-                          PLATFORM_UI[contest.platform].bar
-                        }
-                      />
                       <div className="min-w-14 shrink-0 whitespace-nowrap">
                         <p className="text-sm font-semibold tabular-nums text-primary">
                           {formatContestTime(contest.startsAt)}
@@ -237,6 +323,16 @@ export function ContestsPage() {
                           <p className="min-w-0 truncate text-sm font-medium text-primary">
                             {contest.name}
                           </p>
+                          {categorizeContest(contest) !== "other" ? (
+                            <span
+                              className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${PLATFORM_UI[contest.platform].badge}`}
+                            >
+                              {categoryLabel(
+                                contest.platform,
+                                categorizeContest(contest),
+                              )}
+                            </span>
+                          ) : null}
                           {countdown ? (
                             <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-text">
                               {countdown}

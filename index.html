@@ -3,15 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#141413" />
+    <meta name="theme-color" content="#0a0f1e" />
     <script>
       try {
+        var LIGHT_THEMES = [
+          "vercel-light",
+          "everforest-light",
+          "matcha",
+          "mint-lab",
+          "light",
+          "mint",
+        ];
         var theme = localStorage.getItem("oj-helper-theme");
-        if (theme !== "light" && theme !== "dark") theme = "dark";
+        if (theme === "mint") {
+          // 已是新值,直接用
+        } else if (LIGHT_THEMES.indexOf(theme) !== -1) {
+          theme = "mint";
+        } else {
+          theme = "midnight";
+        }
         document.documentElement.dataset.theme = theme;
-        document.documentElement.style.colorScheme = theme;
+        document.documentElement.style.colorScheme =
+          theme === "mint" ? "light" : "dark";
       } catch (_) {
-        document.documentElement.dataset.theme = "dark";
+        document.documentElement.dataset.theme = "midnight";
         document.documentElement.style.colorScheme = "dark";
       }
     </script>

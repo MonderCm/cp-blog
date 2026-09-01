@@ -11,13 +11,13 @@ interface HeatmapProps {
   submissions: Record<string, HeatmapProblem[]>;
 }
 
-/* CF-style GitHub green palette; level 0 is theme-aware */
+/* 色阶跟随主题 accent 派生;color-mix 到透明底上即各主题下的"浅→深"梯度 */
 const COLORS = [
   "var(--heat-level-0)",
-  "#9be9a8",
-  "#40c463",
-  "#30a14e",
-  "#216e39",
+  "color-mix(in srgb, var(--accent) 22%, transparent)",
+  "color-mix(in srgb, var(--accent) 45%, transparent)",
+  "color-mix(in srgb, var(--accent) 70%, transparent)",
+  "var(--accent)",
 ];
 
 function getColor(count: number): string {

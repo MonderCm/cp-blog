@@ -45,8 +45,9 @@ export function FavoritesPage() {
     >
       <PageHeader
         eyebrow="Favorites"
-        title="本地收藏"
+        title="OJ 收藏"
         titleId="favorites-title"
+        description="收藏的比赛统一放在这里，只存在本机。"
         meta={`共 ${favorites.length} 场 · 只存在本机`}
       />
 

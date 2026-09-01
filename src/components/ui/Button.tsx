@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes } from "react";
 import clsx from "clsx";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "primary" | "secondary" | "ghost";
+  variant?: "primary" | "secondary" | "ghost" | "shimmer";
   size?: "sm" | "md";
 }
 
@@ -12,6 +12,8 @@ const variants = {
   secondary:
     "border border-border bg-surface text-primary shadow-xs hover:border-border-strong hover:bg-surface-hover",
   ghost: "text-secondary hover:bg-surface-hover hover:text-primary",
+  shimmer:
+    "relative overflow-hidden bg-[linear-gradient(135deg,var(--accent),var(--accent-hover))] text-accent-contrast shadow-[0_2px_10px_var(--accent-glow)] hover:brightness-105",
 } as const;
 
 const sizes = {
@@ -24,6 +26,7 @@ export function Button({
   variant = "secondary",
   size = "md",
   type = "button",
+  children,
   ...props
 }: ButtonProps) {
   return (
@@ -36,6 +39,14 @@ export function Button({
         className,
       )}
       {...props}
-    />
+    >
+      {children}
+      {variant === "shimmer" && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 left-0 w-full animate-shimmer bg-[linear-gradient(110deg,transparent_30%,rgba(255,255,255,0.5)_50%,transparent_70%)]"
+        />
+      )}
+    </button>
   );
 }

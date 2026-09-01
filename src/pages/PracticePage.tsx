@@ -1,10 +1,14 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { useUiStore } from "@/app/store/uiStore";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatePanel } from "@/components/ui/StatePanel";
+import { SearchKbd } from "@/components/form/SearchKbd";
+import { Slider } from "@/components/form/Slider";
+import { Skeleton } from "@/components/motion/Skeleton";
+import { StaggerText } from "@/components/motion/StaggerText";
 import { Heatmap } from "@/components/stats/Heatmap";
 import { PracticeStats } from "@/components/stats/PracticeStats";
 import { ProblemLog } from "@/components/stats/ProblemLog";
@@ -24,10 +28,44 @@ export function PracticePage() {
     refetch,
   } = useSubmissions();
 
+  const [query, setQuery] = useState("");
+  const [minDifficulty, setMinDifficulty] = useState(0);
+
   const problemMap = useMemo(
     () => buildDailyProblemMap(submissions),
     [submissions],
   );
+
+  const filteredSubmissions = useMemo(() => {
+    const keyword = query.trim().toLowerCase();
+    return submissions.filter((submission) => {
+      if (minDifficulty > 0) {
+        if (
+          submission.difficulty === null ||
+          submission.difficulty < minDifficulty
+        ) {
+          return false;
+        }
+      }
+      if (keyword) {
+        const name = (
+          submission.problemName ?? submission.problemId
+        ).toLowerCase();
+        if (!name.includes(keyword)) return false;
+      }
+      return true;
+    });
+  }, [submissions, query, minDifficulty]);
+
+  const maxDifficulty = useMemo(() => {
+    let max = 0;
+    for (const submission of submissions) {
+      if (submission.difficulty !== null && submission.difficulty > max) {
+        max = submission.difficulty;
+      }
+    }
+    return Math.max(500, Math.ceil(max / 100) * 100);
+  }, [submissions]);
 
   if (!settings) {
     return (
@@ -44,12 +82,12 @@ export function PracticePage() {
       <main className="mx-auto w-full max-w-4xl">
         <Header />
         <div className="mt-6 space-y-3">
-          <div className="h-56 animate-pulse rounded-xl border border-border bg-surface-muted" />
+          <Skeleton className="h-56 rounded-xl border border-border" />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[0, 1, 2, 3].map((index) => (
-              <div
+              <Skeleton
                 key={index}
-                className="h-20 animate-pulse rounded-xl border border-border bg-surface-muted"
+                className="h-20 rounded-xl border border-border"
               />
             ))}
           </div>
@@ -63,11 +101,11 @@ export function PracticePage() {
       <Header />
 
       {hasFailure ? (
-        <Card className="mt-5 flex items-center justify-between gap-4 bg-surface-muted px-4 py-3">
+        <Card className="mt-5 flex items-center justify-between gap-4 bg-surface-muted px-5 py-5">
           <p className="text-sm text-secondary">
             部分平台的提交同步失败，统计基于本地已缓存的提交。
           </p>
-          <Button variant="secondary" disabled={isFetching} onClick={refetch}>
+          <Button variant="shimmer" disabled={isFetching} onClick={refetch}>
             {isFetching ? "同步中…" : "重新同步"}
           </Button>
         </Card>
@@ -95,15 +133,46 @@ export function PracticePage() {
         </div>
       ) : (
         <>
-          <Card className="mt-5 p-4">
+          <Card className="mt-5 p-5">
             <p className="text-sm text-secondary">刷题日历</p>
             <div className="mt-3">
               <Heatmap submissions={problemMap} />
             </div>
           </Card>
 
-          <PracticeStats submissions={submissions} />
-          <ProblemLog submissions={submissions} />
+          <div className="mt-5 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+            <SearchKbd
+              value={query}
+              onChange={setQuery}
+              placeholder="搜索题目…"
+            />
+            <div className="min-w-56">
+              <div className="mb-2 flex items-center justify-between text-xs text-tertiary">
+                <span>最低难度</span>
+                <span className="font-mono tabular-nums">
+                  {minDifficulty === 0 ? "不限" : minDifficulty}
+                </span>
+              </div>
+              <Slider
+                aria-label="最低难度筛选"
+                min={0}
+                max={maxDifficulty}
+                step={100}
+                value={minDifficulty}
+                onChange={setMinDifficulty}
+              />
+            </div>
+          </div>
+
+          {filteredSubmissions.length < submissions.length ? (
+            <p className="mt-3 text-xs text-tertiary">
+              筛选后 {filteredSubmissions.length} / {submissions.length}{" "}
+              条提交； 日历始终展示全部记录。
+            </p>
+          ) : null}
+
+          <PracticeStats submissions={filteredSubmissions} />
+          <ProblemLog submissions={filteredSubmissions} />
         </>
       )}
     </main>
@@ -114,7 +183,7 @@ function Header() {
   return (
     <PageHeader
       eyebrow="Practice"
-      title="练习"
+      title={<StaggerText text="练习" />}
       description="每天刷了什么题，一眼看清。"
     />
   );
